@@ -21,9 +21,9 @@ export const LABEL_SIZES = [
 
 // fixed label wording, in the label's own language (independent of the UI language)
 const L = {
-  hu: { id: 'Azon', recorder: 'Rögzítő', producedAt: 'Gyártás időp.', packed: 'Csomagolva', qty: 'Mennyiség', units: { g: 'gramm', kg: 'kg', pcs: 'darab' }, produced: 'Gyártva', useBy: 'Fogyasztható', lot: 'Tétel', storage: 'Tárolás', net: 'Nettó tömeg', allergens: 'Allergének', ingredients: 'Összetevők', producer: 'Gyártó' },
-  en: { id: 'ID', recorder: 'Recorded by', producedAt: 'Produced', packed: 'Packed', qty: 'Quantity', units: { g: 'g', kg: 'kg', pcs: 'pcs' }, produced: 'Produced', useBy: 'Use by', lot: 'Lot', storage: 'Storage', net: 'Net weight', allergens: 'Allergens', ingredients: 'Ingredients', producer: 'Producer' },
-  zh: { id: '编号', recorder: '记录人', producedAt: '生产时间', packed: '包装日期', qty: '数量', units: { g: '克', kg: '公斤', pcs: '个' }, produced: '生产日期', useBy: '保质期至', lot: '批号', storage: '储存', net: '净含量', allergens: '过敏原', ingredients: '配料', producer: '生产商' },
+  hu: { id: 'Azon', recorder: 'Rögzítő', madeBy: 'Készítette', packedBy: 'Csomagolta', producedAt: 'Gyártás időp.', packed: 'Csomagolva', qty: 'Mennyiség', units: { g: 'gramm', kg: 'kg', pcs: 'darab' }, produced: 'Gyártva', useBy: 'Fogyasztható', lot: 'Tétel', storage: 'Tárolás', net: 'Nettó tömeg', allergens: 'Allergének', ingredients: 'Összetevők', producer: 'Gyártó' },
+  en: { id: 'ID', recorder: 'Recorded by', madeBy: 'Made by', packedBy: 'Packed by', producedAt: 'Produced', packed: 'Packed', qty: 'Quantity', units: { g: 'g', kg: 'kg', pcs: 'pcs' }, produced: 'Produced', useBy: 'Use by', lot: 'Lot', storage: 'Storage', net: 'Net weight', allergens: 'Allergens', ingredients: 'Ingredients', producer: 'Producer' },
+  zh: { id: '编号', recorder: '记录人', madeBy: '制作人', packedBy: '包装人', producedAt: '生产时间', packed: '包装日期', qty: '数量', units: { g: '克', kg: '公斤', pcs: '个' }, produced: '生产日期', useBy: '保质期至', lot: '批号', storage: '储存', net: '净含量', allergens: '过敏原', ingredients: '配料', producer: '生产商' },
 }
 // the 14 EU allergens, keyed by common spellings
 const ALLERGEN = {
@@ -121,6 +121,7 @@ export default function LabelPrint({ batchId, sampleProductId, onClose, pack = f
              showStorage: true, showProducer: true, ...saved, ...readPaper() }
   })
   const [recorder, setRecorder] = useState(profile?.display_name || '')
+  const [maker, setMaker] = useState(null)
   const [amount, setAmount] = useState(null)
   const [unit, setUnit] = useState('g')
   const [fitPt, setFitPt] = useState(null)
@@ -149,10 +150,13 @@ export default function LabelPrint({ batchId, sampleProductId, onClose, pack = f
       q(db.from('settings').select('key,value')),
       batchId ? q(db.from('stock_movements').select('expiry_date').eq('ref_id', batchId).eq('reason', 'production_out').limit(1)) : Promise.resolve([]),
     ])
-    return { batch, product, lines, cfg: Object.fromEntries(cfg.map(r => [r.key, r.value || ''])), expiry: out[0]?.expiry_date }
+    // who made the batch (shown on packing labels next to who packed it)
+    const names = batch.done_by ? (await q(db.rpc('staff_user_names', { p_ids: [batch.done_by] })).catch(() => ({}))) || {} : {}
+    return { batch, product, lines, cfg: Object.fromEntries(cfg.map(r => [r.key, r.value || ''])), expiry: out[0]?.expiry_date, maker: names[batch.done_by] || '' }
   }, [batchId, sampleProductId])
 
   useEffect(() => { if (data && !settings) setSettings(data.cfg) }, [data, settings])
+  useEffect(() => { if (data && maker === null) setMaker(data.maker || '') }, [data, maker])
   // default quantity per label, in kg: the product's preset (Címke beállítások),
   // else the general default, else the portion size, else the whole batch
   useEffect(() => {
@@ -278,7 +282,7 @@ export default function LabelPrint({ batchId, sampleProductId, onClose, pack = f
   }, [pdfJob]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl) }, [pdfUrl])
   // any change to the label makes a prepared full PDF stale
-  useEffect(() => { setFullPdf(null) }, [opt, copies, recorder, amount, unit, settings])
+  useEffect(() => { setFullPdf(null) }, [opt, copies, recorder, maker, amount, unit, settings])
 
   async function saveSettings() {
     try {
@@ -292,7 +296,7 @@ export default function LabelPrint({ batchId, sampleProductId, onClose, pack = f
 
   const simple = pack || opt.template === 'simple'
   const label = { ...data, lot, qr, settings, lang: opt.lang, ingredients: opt.ingredients, w, h, packedAt: pack ? new Date() : null,
-                  simple, recorder, amount, unit, showQr: !!opt.showQr, margin: touch ? opt.marginImg : opt.margin, font: opt.font,
+                  simple, recorder, maker: pack ? (maker || '') : '', amount, unit, showQr: !!opt.showQr, margin: touch ? opt.marginImg : opt.margin, font: opt.font,
                   showStorage: opt.showStorage !== false, showProducer: opt.showProducer !== false, showNutrition: !!opt.showNutrition }
   const idFor = i => pack ? packId(nextSeq + i) : copies > 1 ? `${lot}-${String(i + 1).padStart(2, '0')}` : lot
   // packing labels: reserve the pack numbers first (recorded), then print with exactly those numbers
@@ -351,7 +355,8 @@ export default function LabelPrint({ batchId, sampleProductId, onClose, pack = f
             <label className="check-inline"><input type="checkbox" checked={opt.showProducer !== false} onChange={e => set({ showProducer: e.target.checked })} />{t('showProducer')}</label>
             <label className="check-inline"><input type="checkbox" checked={!!opt.showNutrition} onChange={e => set({ showNutrition: e.target.checked })} />{t('showNutrition')}
               {data.product.nut_kj == null && <span className="tag tag-low">{t('missing')}</span>}</label>
-            <Field label={t('recorder')}><input value={recorder} onChange={e => setRecorder(e.target.value)} /></Field>
+            {pack && <Field label={t('madeByLabel')}><input value={maker || ''} onChange={e => setMaker(e.target.value)} /></Field>}
+            <Field label={pack ? t('packedByLabel') : t('recorder')}><input value={recorder} onChange={e => setRecorder(e.target.value)} /></Field>
             <p className="muted small">
               {t('useByFrom', { n: shelfDays(data.product, settings) ?? '–' })}{' '}
               <a href="/label-settings">{t('nav_labelSettings')}</a>
@@ -485,14 +490,15 @@ function condensedSqueeze(g) {
 // make sure the faces the canvas uses are loaded before drawing
 export const labelFontsReady = () => Promise.all(Object.values(LABEL_FONTS).flatMap(f => f.w.map(w => `${w} 40px ${f.family}`)).map(f => document.fonts?.load?.(f, 'ÁŐŰáőű0123') || Promise.resolve())).catch(() => {})
 
-function simpleLines({ product, batch, expiry, settings, lang, recorder, amount, unit, labelId, showStorage, showProducer, packedAt }) {
+function simpleLines({ product, batch, expiry, settings, lang, recorder, maker, amount, unit, labelId, showStorage, showProducer, packedAt }) {
   const T = L[lang] || L.hu
   const produced = batch.done_at || batch.planned_date
   const useBy = addDays(produced, shelfDays(product, settings)) || expiry
   return [
     { text: nameIn(product, lang), bold: true },
     { text: `${T.id}: ${labelId}` },
-    recorder && { text: `${T.recorder}: ${recorder}` },
+    maker && { text: `${T.madeBy}: ${maker}` },
+    recorder && { text: `${packedAt ? T.packedBy : T.recorder}: ${recorder}` },
     { text: `${T.producedAt}: ${ymdhm(produced)}` },
     packedAt && { text: `${T.packed}: ${ymd(packedAt)}` },
     useBy && { text: `${T.useBy}: ${ymdhm(useBy)}` },
@@ -655,7 +661,7 @@ function CanvasPreview(props) {
   const [src, setSrc] = useState('')
   const [fontTick, setFontTick] = useState(0)
   useEffect(() => { labelFontsReady().then(() => setFontTick(x => x + 1)) }, [])
-  const key = JSON.stringify([props.w, props.h, props.lot, props.lang, props.recorder, props.amount, props.unit, props.labelId, props.showQr, props.showStorage, props.showProducer, props.showNutrition, props.margin, props.settings?.label_producer, props.settings?.label_address, fontTick])
+  const key = JSON.stringify([props.w, props.h, props.lot, props.lang, props.recorder, props.maker, props.amount, props.unit, props.labelId, props.showQr, props.showStorage, props.showProducer, props.showNutrition, props.margin, props.settings?.label_producer, props.settings?.label_address, fontTick])
   useEffect(() => { setSrc(drawSimpleLabel(props).toDataURL('image/png')) }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   return <img src={src} alt="" style={{ width: '100%', height: 'auto', display: 'block' }} />
 }

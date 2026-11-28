@@ -870,6 +870,8 @@ const D = {
   labelMarginPdf: ['边框 mm（PDF / 电脑）', 'Border mm (PDF / computer)', 'Margó mm (PDF / számítógép)'],
   labelMarginImg: ['边框 mm（手机图片打印）', 'Border mm (phone, image)', 'Margó mm (telefon, kép)'],
   labelFont: ['标签字体', 'Label font', 'Címke betűtípus'],
+  madeByLabel: ['制作人（谁做的面）', 'Made by', 'Készítette'],
+  packedByLabel: ['包装人', 'Packed by', 'Csomagolta'],
   printLabels: ['打印标签', 'Print labels', 'Címke nyomtatása'],
   printAfterFinish: ['完成后打印标签', 'Print labels after finishing', 'Lezárás után címkenyomtatás'],
   labelSize: ['标签尺寸', 'Label size', 'Címkeméret'],
