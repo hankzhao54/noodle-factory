@@ -10,8 +10,10 @@ import '@fontsource/roboto-condensed/500.css'
 import '@fontsource/roboto-condensed/700.css'
 import './styles.css'
 import { installErrorLogging } from './lib/errorLog'
+import { installMobileTables } from './lib/mobileTables'
 
 installErrorLogging()
+installMobileTables()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>
