@@ -42,6 +42,8 @@ export default function Materials() {
           options: [['auto', t('minAuto')], ['manual', t('minManual')]] },
         { key: 'min_stock', label: t('minStockManual'), type: 'number' },
         { key: 'default_supplier_id', label: t('defaultSupplier'), type: 'select', options: (suppliers || []).map(s => [s.id, s.name]) },
+        { key: 'auto_reorder', label: t('autoReorder'), type: 'bool', hint: t('autoReorderHint') },
+        { key: 'reorder_qty', label: t('reorderQty'), type: 'number' },
         { key: 'allergens', label: t('allergens'), type: 'tags', hint: t('allergensHint') },
         { key: 'ingredient_hu', label: t('ingredientHu'), hint: t('ingredientHint') },
         { key: 'ingredient_en', label: t('ingredientEn') },
