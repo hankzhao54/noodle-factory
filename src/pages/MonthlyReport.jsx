@@ -72,7 +72,10 @@ export default function MonthlyReport() {
     const wb = new ExcelJS.Workbook()
     const kgF = '#,##0.0', ftF = '#,##0" Ft"', n3 = '#,##0.###'
     function sheet(name, head, rows, formats = [], totalRow) {
-      const ws = wb.addWorksheet(name.slice(0, 31))
+      // Excel: no \ / ? * [ ] : in sheet names, at most 31 characters, names unique
+      let nm = String(name).replace(/[\\/?*[\]:]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 31) || 'Sheet'
+      for (let i = 2; wb.getWorksheet(nm); i++) nm = `${nm.slice(0, 28)} ${i}`
+      const ws = wb.addWorksheet(nm)
       ws.addRow([`${t('nav_monthReport')} · ${r.month}`]).font = { bold: true, size: 13 }
       ws.addRow([])
       const h = ws.addRow(head); h.font = { bold: true }; h.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF2F3' } } })
