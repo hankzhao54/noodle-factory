@@ -3,15 +3,16 @@ import { Routes, Route, Navigate, NavLink, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Tag, ClipboardList, Factory, Truck, Boxes, ShoppingCart, BarChart3,
   UtensilsCrossed, Wheat, Building2, Store, SlidersHorizontal, Bell, Coins, BadgePercent,
-  CalendarClock, FileSpreadsheet, Users as UsersIcon, History, Menu, LogOut,
+  CalendarClock, FileSpreadsheet, Users as UsersIcon, History, Menu, LogOut, Search, Sun, Moon,
 } from 'lucide-react'
-import { configured, db, q } from './lib/supabase'
+import { configured, db, q, todayISO } from './lib/supabase'
 import { useData } from './lib/useData'
 import { AuthProvider, useAuth } from './lib/auth'
 import { LangContext, LANGS, useT, translate } from './lib/i18n'
 import { logError } from './lib/errorLog'
 import { ToastProvider, Loading } from './components/ui'
 import IdleLogout from './components/IdleLogout'
+import CommandPalette from './components/CommandPalette'
 import Login from './pages/Login'
 import RequestAccess from './pages/RequestAccess'
 // Pages are loaded on demand (React.lazy) so the heavy libraries they pull in
@@ -81,6 +82,14 @@ export default function App() {
   const setLang = l => { setLangState(l); localStorage.setItem('nf-lang', l); document.documentElement.lang = l }
   useEffect(() => { document.documentElement.lang = lang }, [lang])
 
+  // dark / light mode toggle (persisted per browser)
+  const [theme, setTheme] = useState(() => localStorage.getItem('nf-theme') || 'light')
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    try { localStorage.setItem('nf-theme', theme) } catch { /* ignore */ }
+  }, [theme])
+  const toggleTheme = () => setTheme(x => x === 'dark' ? 'light' : 'dark')
+
   if (!configured) return (
     <div className="center-screen"><div className="card-plain">
       <h1>Setup needed</h1>
@@ -88,7 +97,7 @@ export default function App() {
     </div></div>
   )
   return (
-    <LangContext.Provider value={{ lang, setLang }}>
+    <LangContext.Provider value={{ lang, setLang, theme, toggleTheme }}>
       <ToastProvider>
         <ErrorBoundary>
           <Suspense fallback={<div className="center-screen"><Loading /></div>}>
@@ -136,12 +145,36 @@ export function LangSwitch({ dark }) {
 
 function StaffShell() {
   const t = useT()
+  const { theme, toggleTheme } = useLang()
   const { isAdmin, signOut, profile } = useAuth()
   const [open, setOpen] = useState(false)
+  const [cmdk, setCmdk] = useState(false)
   // the Costs page is only for the people in noodle.cost_viewers (not every admin)
   const costViewer = useData(() => q(db.rpc('is_cost_viewer')).catch(() => false), [profile?.user_id]).data === true
   const loc = useLocation()
   useEffect(() => setOpen(false), [loc.pathname])
+
+  // global Cmd/Ctrl+K shortcut for command palette
+  useEffect(() => {
+    const onKey = e => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault(); setCmdk(v => !v)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // live sidebar badges (new orders, today's open deliveries, low stock materials)
+  const badges = useData(async () => {
+    const today = todayISO()
+    const [o, d, low] = await Promise.all([
+      q(db.from('orders').select('id').eq('status', 'submitted')).catch(() => []),
+      q(db.from('orders').select('id').eq('delivery_date', today).in('status', ['submitted', 'confirmed', 'ready'])).catch(() => []),
+      q(db.from('material_stock').select('id').eq('below_min', true)).catch(() => []),
+    ])
+    return { '/orders': o.length, '/deliveries': d.length, '/inventory': low.length }
+  }, [loc.pathname]).data || {}
 
   const work = [
     ['/', 'nav_dashboard', LayoutDashboard],
@@ -169,31 +202,52 @@ function StaffShell() {
       ['/activity', 'nav_activity', History],
     ] : []),
   ]
+  const allNav = [
+    ...work.map(([to, k, Icon]) => ({ to, label: t(k), group: t('nav_group_work'), Icon })),
+    ...setup.map(([to, k, Icon]) => ({ to, label: t(k), group: t('nav_group_setup'), Icon })),
+  ]
+  const activeNav = allNav.find(n => n.to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(n.to))
+  const searchPh = t.lang === 'zh' ? '快捷搜索…' : t.lang === 'en' ? 'Quick search…' : 'Gyorskeresés…'
+
   return (
     <div className={`shell ${open ? 'nav-open' : ''}`}>
       <aside className="side">
         <div className="brand">
           <img src="/icon.svg" alt="" width="30" height="30" />
-          <span>{t('appName')}</span>
+          <div className="brand-text">
+            <span>{t('appName')}</span>
+            <small>101 Pastafactory</small>
+          </div>
         </div>
+        <button type="button" className="side-search" onClick={() => setCmdk(true)}>
+          <Search size={14} strokeWidth={2} />
+          <span>{searchPh}</span>
+          <kbd className="kbd">⌘K</kbd>
+        </button>
         <nav aria-label="Main">
           <p className="nav-group">{t('nav_group_work')}</p>
           {work.map(([to, k, NavIcon]) => (
             <NavLink key={to} to={to} end={to === '/'}>
               <NavIcon size={17} strokeWidth={1.85} aria-hidden="true" />
-              <span>{t(k)}</span>
+              <span className="nav-lbl">{t(k)}</span>
+              {badges[to] > 0 && <span className={`nav-badge ${to === '/inventory' ? 'is-warn' : ''}`}>{badges[to]}</span>}
             </NavLink>
           ))}
           <p className="nav-group">{t('nav_group_setup')}</p>
           {setup.map(([to, k, NavIcon]) => (
             <NavLink key={to} to={to}>
               <NavIcon size={17} strokeWidth={1.85} aria-hidden="true" />
-              <span>{t(k)}</span>
+              <span className="nav-lbl">{t(k)}</span>
             </NavLink>
           ))}
         </nav>
         <div className="side-foot">
-          <LangSwitch dark />
+          <div className="side-controls">
+            <LangSwitch dark />
+            <button type="button" className="theme-btn" onClick={toggleTheme} aria-label="Toggle theme" title="Light / Dark">
+              {theme === 'dark' ? <Sun size={15} strokeWidth={2} /> : <Moon size={15} strokeWidth={2} />}
+            </button>
+          </div>
           <div className="side-user">
             <div className="who">{profile?.display_name || ''}</div>
             <button className="btn-link on-dark row-gap" onClick={signOut} title={t('signOut')}>
@@ -207,19 +261,50 @@ function StaffShell() {
         <button className="btn-icon" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(o => !o)}>
           <Menu size={20} strokeWidth={2} />
         </button>
-        <span className="topbar-title">{t('appName')}</span>
+        <span className="topbar-title">{activeNav?.label || t('appName')}</span>
+        <span className="grow" />
+        <button type="button" className="btn-icon" aria-label="Search" onClick={() => setCmdk(true)}>
+          <Search size={18} strokeWidth={2} />
+        </button>
+        <button type="button" className="btn-icon" aria-label="Theme" onClick={toggleTheme}>
+          {theme === 'dark' ? <Sun size={18} strokeWidth={2} /> : <Moon size={18} strokeWidth={2} />}
+        </button>
       </div>
       <div className="scrim" onClick={() => setOpen(false)} />
       <IdleLogout />
+      <CommandPalette open={cmdk} onClose={() => setCmdk(false)} navItems={allNav} />
       {/* phone: app-style tab bar; "More" opens the full menu */}
       <nav className="tabbar" aria-label="Tabs">
         <NavLink to="/" end><LayoutDashboard size={22} strokeWidth={1.85} /><span>{t('tab_today')}</span></NavLink>
-        <NavLink to="/orders"><ClipboardList size={22} strokeWidth={1.85} /><span>{t('tab_orders')}</span></NavLink>
+        <NavLink to="/orders" className="tab-rel">
+          <ClipboardList size={22} strokeWidth={1.85} /><span>{t('tab_orders')}</span>
+          {badges['/orders'] > 0 && <i className="tab-dot">{badges['/orders']}</i>}
+        </NavLink>
         <NavLink to="/labels" className="tab-main"><Tag size={22} strokeWidth={2} /><span>{t('tab_labels')}</span></NavLink>
-        <NavLink to="/deliveries"><Truck size={22} strokeWidth={1.85} /><span>{t('tab_deliveries')}</span></NavLink>
+        <NavLink to="/deliveries" className="tab-rel">
+          <Truck size={22} strokeWidth={1.85} /><span>{t('tab_deliveries')}</span>
+          {badges['/deliveries'] > 0 && <i className="tab-dot">{badges['/deliveries']}</i>}
+        </NavLink>
         <button type="button" className={open ? 'active' : ''} onClick={() => setOpen(o => !o)}><Menu size={22} strokeWidth={1.85} /><span>{t('tab_more')}</span></button>
       </nav>
       <main className="main">
+        <header className="desk-bar">
+          <div className="desk-crumb">
+            {activeNav?.group && <span className="muted">{activeNav.group}</span>}
+            {activeNav?.group && <span className="muted">/</span>}
+            <b>{activeNav?.label || t('appName')}</b>
+          </div>
+          <div className="desk-actions">
+            <button type="button" className="desk-search" onClick={() => setCmdk(true)}>
+              <Search size={14} strokeWidth={2} />
+              <span>{searchPh}</span>
+              <kbd className="kbd">⌘K</kbd>
+            </button>
+            <button type="button" className="btn-icon" onClick={toggleTheme} aria-label="Toggle theme" title="Light / Dark">
+              {theme === 'dark' ? <Sun size={17} strokeWidth={2} /> : <Moon size={17} strokeWidth={2} />}
+            </button>
+          </div>
+        </header>
         <Suspense fallback={<Loading />}>
         <Routes>
           <Route path="/" element={<Dashboard />} />

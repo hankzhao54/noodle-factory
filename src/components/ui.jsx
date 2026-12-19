@@ -49,8 +49,8 @@ export function errText(e) {
   return formatErr(e)
 }
 
-/* ---------- modal ---------- */
-export function Modal({ title, onClose, children, wide, footer }) {
+/* ---------- modal / side drawer ---------- */
+export function Modal({ title, onClose, children, wide, drawer, footer }) {
   const t = useT()
   const ref = useRef()
   const onCloseRef = useRef(onClose)
@@ -64,8 +64,8 @@ export function Modal({ title, onClose, children, wide, footer }) {
   // rendered straight into <body>: on iPhone a fixed dialog inside the scrolled page (wide tables,
   // sticky top bar) could show up blank or off-screen
   return createPortal(
-    <div className="modal-back" onMouseDown={e => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
+    <div className={`modal-back ${drawer ? 'is-drawer' : ''}`} onMouseDown={e => e.target === e.currentTarget && onClose()}>
+      <div className={`modal ${wide ? 'modal-wide' : ''} ${drawer ? 'modal-drawer' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <header className="modal-head">
           <h2>{title}</h2>
           <button className="btn-icon" onClick={onClose} aria-label={t('close')}><X size={18} strokeWidth={2} /></button>
@@ -119,16 +119,21 @@ export function Status({ value, prefix }) {
   return <span className={`status st-${value}`}>{t(`${prefix}_${value}`)}</span>
 }
 
-/* stock "strand": a thin bar, yellow when OK, red when below minimum */
-export function Strand({ value, min, unit }) {
+/* stock "strand": dual-segment bar (on-hand + on-order incoming) with minimum marker */
+export function Strand({ value, min, onOrder = 0, unit }) {
   const t = useT()
-  const v = Number(value) || 0, m = Number(min) || 0
-  const scale = Math.max(m * 2, v, 1)
+  const v = Math.max(0, Number(value) || 0)
+  const ord = Math.max(0, Number(onOrder) || 0)
+  const m = Number(min) || 0
+  const scale = Math.max(m * 2, v + ord, 1)
   const low = m > 0 && v < m
+  const fillPct = Math.min(100, (v / scale) * 100)
+  const ordPct = Math.min(100 - fillPct, (ord / scale) * 100)
   return (
-    <div className={`strand ${low ? 'is-low' : ''}`} title={`${fmtNum(v, t.lang)} ${unit || ''}`}>
+    <div className={`strand ${low ? 'is-low' : ''}`} title={`${fmtNum(v, t.lang)} ${unit || ''}${ord > 0 ? ` (+${fmtNum(ord, t.lang)})` : ''}`}>
       <div className="strand-track">
-        <div className="strand-fill" style={{ width: `${Math.min(100, (v / scale) * 100)}%` }} />
+        {ord > 0 && <div className="strand-order" style={{ left: `${fillPct}%`, width: `${ordPct}%` }} />}
+        <div className="strand-fill" style={{ width: `${fillPct}%` }} />
         {m > 0 && <div className="strand-min" style={{ left: `${(m / scale) * 100}%` }} />}
       </div>
     </div>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Truck, Plus } from 'lucide-react'
+import { Truck, Plus, MapPin, Navigation, Phone, FileText, Check, StickyNote } from 'lucide-react'
 import { supabase, db, q, todayISO } from '../lib/supabase'
 import { useData } from '../lib/useData'
 import { useT, fmtNum, fmtDate, fmtFt, translate, pickName } from '../lib/i18n'
@@ -210,12 +210,19 @@ function DriverView({ groups, ctx }) {
   if (!g) return <p className="empty">{t('emptyDeliveries')}</p>
   const runName = x => x.run ? `D${x.run.no}${x.run.driver ? ' · ' + x.run.driver : ''}` : t('notOnRun')
   const open = g.orders.filter(o => o.status !== 'delivered'), done = g.orders.filter(o => o.status === 'delivered')
+  const pct = g.orders.length ? Math.round((done.length / g.orders.length) * 100) : 100
   return (
     <div className="driver">
       {withStops.length > 1 && <div className="date-chips">{withStops.map(x => (
         <button key={x.run?.id || 'none'} type="button" className={x === g ? 'chip on' : 'chip'} onClick={() => setKey(x.run?.id || 'none')}>{runName(x)}</button>
       ))}</div>}
-      <p className="driver-progress"><b>{runName(g)}</b> · {t('deliveredOf', { a: done.length, b: g.orders.length })}</p>
+      <div className="driver-prog-card">
+        <div className="row-between">
+          <b>{runName(g)}</b>
+          <span className="muted small">{t('deliveredOf', { a: done.length, b: g.orders.length })} · {pct}%</span>
+        </div>
+        <div className="driver-prog-bar"><i style={{ width: `${pct}%` }} /></div>
+      </div>
       {open.map((o, i) => <DriverStop key={o.id} n={i + 1} order={o} ctx={ctx} />)}
       {open.length === 0 && <p className="note-box">✓ {t('driverAllDone')}</p>}
       {done.length > 0 && <details className="driver-done"><summary>{t('driverDelivered', { n: done.length })}</summary>
@@ -241,21 +248,21 @@ function DriverStop({ n, order: o, ctx }) {
         </div>
         <Status value={o.status} prefix="o" />
       </header>
-      {c.address ? <a className="driver-addr" href={nav} target="_blank" rel="noreferrer">📍 {c.address}</a>
+      {c.address ? <a className="driver-addr" href={nav} target="_blank" rel="noreferrer"><MapPin size={16} strokeWidth={2} className="ico" /> {c.address}</a>
         : <p className="muted small">{t('noAddress')}</p>}
       {(c.contact_person || c.phone) && <p className="small">{c.contact_person}{c.contact_person && c.phone ? ' · ' : ''}{c.phone}</p>}
       {c.delivery_notes && <p className="note-inline small">{c.delivery_notes}</p>}
-      {o.notes && <p className="small">📝 {o.notes}</p>}
+      {o.notes && <p className="small"><StickyNote size={14} strokeWidth={2} className="ico" /> {o.notes}</p>}
       <ul className="driver-lines">{o.order_lines.map(l => {
         const p = ctx.prod(l.product_id)
         return <li key={l.id}><span>{pickName(p, t.lang)}{hasPacking(l) ? <span className="muted"> · {packText(t, l, bag)}</span> : null}</span>
           <b>{fmtNum(delivered ? l.delivered_qty ?? l.qty : l.qty, t.lang)} {p.unit || 'kg'}</b></li>
       })}</ul>
       {!delivered && <div className="driver-actions">
-        {nav ? <a className="btn" href={nav} target="_blank" rel="noreferrer">🧭 {t('navigate')}</a> : <span />}
-        {tel ? <a className="btn" href={`tel:${tel}`}>📞 {t('call')}</a> : <span />}
-        <button className="btn" onClick={() => ctx.print(ctx.sameStop(o))}>🧾 {t('note')}</button>
-        <button className="btn btn-primary driver-done-btn" onClick={() => ctx.setModal({ kind: 'deliver', order: o })}>✓ {t('confirmDelivered')}</button>
+        {nav ? <a className="btn" href={nav} target="_blank" rel="noreferrer"><Navigation size={16} strokeWidth={2} />{t('navigate')}</a> : <span />}
+        {tel ? <a className="btn" href={`tel:${tel}`}><Phone size={16} strokeWidth={2} />{t('call')}</a> : <span />}
+        <button className="btn" onClick={() => ctx.print(ctx.sameStop(o))}><FileText size={16} strokeWidth={2} />{t('note')}</button>
+        <button className="btn btn-primary driver-done-btn" onClick={() => ctx.setModal({ kind: 'deliver', order: o })}><Check size={20} strokeWidth={2.4} />{t('confirmDelivered')}</button>
       </div>}
     </article>
   )

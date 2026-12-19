@@ -139,6 +139,25 @@ export default function MonthlyReport() {
         </div>
         <p className="muted small">{t('rpOrdersLine', { c: r.orders.cancelled, u: r.orders.urgent, o: r.orders.open, cu: r.orders.customers })}</p>
 
+        {r.sales_by_customer.length > 0 && (() => {
+          const top = r.sales_by_customer.slice(0, 8)
+          const maxQ = Math.max(...top.map(x => num(x.qty)), 1)
+          return (
+            <section className="panel chart-panel no-print">
+              <div className="panel-head"><h2>{t('rpSalesByCustomer')}</h2><span className="muted small">Top {top.length} · kg</span></div>
+              <div className="pad hbar-list">
+                {top.map(x => (
+                  <div key={x.name} className="hbar-row">
+                    <div className="hbar-lbl"><span>{x.name}</span>{x.type === 'internal' && <span className="tag tag-internal">{t('internal')}</span>}</div>
+                    <div className="hbar-track"><i className={x.type === 'internal' ? 'is-int' : ''} style={{ width: `${Math.max(3, (num(x.qty) / maxQ) * 100)}%` }} /></div>
+                    <div className="hbar-val"><b>{kg(x.qty, t)}</b></div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )
+        })()}
+
         <Section title={t('rpSalesByProduct')} head={[t('name'), t('rpInternal'), t('rpExternal'), t('qty'), t('rpNetValue')]}
           rows={r.sales_by_product.map(x => [x.name, kg(x.internal_qty, t), kg(x.external_qty, t), <b>{kg(x.qty, t)}</b>, fmtFt(num(x.value))])} />
         <Section title={t('rpSalesByCustomer')} head={[t('customer'), t('rpOrders'), t('qty'), t('rpNetValue')]}

@@ -1,3 +1,4 @@
+import { Package } from 'lucide-react'
 import { useT, fmtFt, fmtNum } from '../lib/i18n'
 import ImageThumb from './ImageThumb'
 import { NumInput } from './ui'
@@ -21,16 +22,30 @@ export default function QtyPicker({ items, qty, setQty, info, producer, pack, se
         const v = qty[p.id] || 0
         const step = p.unit === 'kg' ? 1 : 1
         const min = Number(p.min_order_qty) || 0
+        const k = pack?.[p.id] || packInfo?.def || {}
+        const fee = packInfo?.fees && !packInfo?.internal ? (k.vacuum ? packInfo.fees.vacuum : 0) + (k.portion_g ? packInfo.fees.portion : 0) : 0
+        const lineSub = v > 0 && p.price != null ? v * (Number(p.price) + fee) : 0
         return (
           <li key={p.id} className={v ? 'has-qty' : ''}>
-            {withPhotos && <ImageThumb path={p.image_path} size={52} />}
+            {withPhotos && <ImageThumb path={p.image_path} size={68} />}
             <div className="qty-info">
-              <span className="qty-name">{t.pick(p)}</span>
+              <div className="qty-title-row">
+                <span className="qty-name">{t.pick(p)}</span>
+                {lineSub > 0 && <span className="qty-sub">{fmtFt(lineSub, t.lang)}</span>}
+              </div>
               <span className="qty-meta">
-                {p.price != null ? `${fmtFt(p.price, t.lang)} ${t('netPrice')} / ${p.unit}` : p.unit}
+                {p.price != null ? <b className="qty-price">{fmtFt(p.price, t.lang)} / {p.unit}</b> : p.unit}
                 {p.pack_size_g ? ` · ${p.pack_size_g} g` : ''}
                 {min > 0 ? ` · ${t('minOrderNote')} ${fmtNum(min, t.lang)}` : ''}
               </span>
+              {p.unit === 'kg' && (
+                <div className="qty-quick">
+                  {[5, 10, 20].map(q => (
+                    <button key={q} type="button" className="qty-pill" onClick={() => set(p.id, Math.max(v + q, min))}>+{q}</button>
+                  ))}
+                  {v > 0 && <button type="button" className="qty-pill is-clear" onClick={() => set(p.id, 0)}>0</button>}
+                </div>
+              )}
             </div>
             <div className="stepper">
               <button type="button" aria-label="−" disabled={!v} onClick={() => set(p.id, v - step < min ? 0 : v - step)}>−</button>
@@ -67,7 +82,7 @@ export function PackPicker({ value, onChange, fees, internal, defaultG, compact 
   })
   return (
     <div className={'pack-pick' + (compact ? ' compact' : '')}>
-      <span className="pack-ico" aria-hidden>📦</span>
+      <span className="pack-ico" aria-hidden><Package size={15} strokeWidth={2} /></span>
       <select aria-label={t('packing')} value={mode} onChange={e => setMode(e.target.value)}>
         <option value="none">{t('packNone')}</option>
         <option value="vacuum">{t('packVacuum', { bag: fees?.bag || '2–3 kg' })}{fee(fees?.vacuum)}</option>

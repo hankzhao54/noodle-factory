@@ -161,6 +161,13 @@ function Body({ r, rows, labLoading, tr, t, reload, flags }) {
   const kgh = hours > 0 ? kg / hours : null
   const avgWage = hours > 0 ? labourFt / hours : 3150
 
+  const costParts = [
+    { key: 'labour', label: tr('labour'), val: labourFt, color: 'var(--chart-1)' },
+    { key: 'materials', label: tr('materials'), val: matFt, color: 'var(--chart-2)' },
+    { key: 'tax', label: tr('tax'), val: taxFt, color: 'var(--chart-3)' },
+    { key: 'fixed', label: tr('fixed'), val: fixedFt, color: 'var(--chart-4)' },
+  ].filter(x => x.val > 0)
+
   return (<>
     <div className="kpi-grid">
       <Kpi label={tr('output')} value={`${fmtNum(Math.round(kg * 10) / 10, t.lang)} kg`} sub={`${r.from} – ${r.to}`} />
@@ -169,6 +176,30 @@ function Body({ r, rows, labLoading, tr, t, reload, flags }) {
       <Kpi label={tr('costPerKg')} value={perKg(totalFt)} />
       <Kpi label={tr('margin')} value={fmtFt(revenue - totalFt)} sub={kg > 0 ? `${tr('perKg')} ${fmtFt((revenue - totalFt) / Math.max(intKg + extKg + smpKg, 1))}` : ''} />
     </div>
+
+    {totalFt > 0 && (
+      <section className="panel chart-panel">
+        <div className="panel-head"><h2>{tr('costTitle')}</h2><span className="muted small">{fmtFt(totalFt)}</span></div>
+        <div className="pad">
+          <div className="mix-bar">
+            {costParts.map(c => (
+              <div key={c.key} className="mix-seg" style={{ width: `${(c.val / totalFt) * 100}%`, background: c.color }}
+                title={`${c.label}: ${fmtFt(c.val)} (${Math.round((c.val / totalFt) * 100)}%)`} />
+            ))}
+          </div>
+          <div className="mix-legend">
+            {costParts.map(c => (
+              <span key={c.key} className="mix-item">
+                <i style={{ background: c.color }} />
+                <span>{c.label}</span>
+                <b>{Math.round((c.val / totalFt) * 100)}%</b>
+                <span className="muted small">({fmtFt(c.val)})</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      </section>
+    )}
 
     <Table title={tr('costTitle')} note={tr('proRata', { d: days })}
       head={[tr('item'), tr('amount'), tr('perKg')]}
@@ -252,7 +283,29 @@ function Efficiency({ tr, t, rows, batches, minH, flags }) {
   }).filter(p => p.hours || p.otherH).sort((a, b) => b.hours - a.hours)
   const days = [...new Set([...Object.keys(hrs), ...Object.keys(dayKg), ...Object.keys(other)])].sort().reverse()
   const f = v => fmtNum(r1(v), t.lang)
+  const chartDays = [...days].reverse().slice(-21)
+  const maxKg = Math.max(...chartDays.map(d => dayKg[d] || 0), 1)
   return (<>
+    {chartDays.some(d => dayKg[d] > 0) && (
+      <section className="panel chart-panel">
+        <div className="panel-head"><h2>{tr('dayTitle')} · {tr('output')}</h2><span className="muted small">kg / {tr('date')}</span></div>
+        <div className="pad">
+          <div className="bar-chart">
+            {chartDays.map(d => {
+              const v = dayKg[d] || 0
+              const hPct = Math.round((v / maxKg) * 100)
+              return (
+                <div key={d} className="bc-col" title={`${d}: ${f(v)} kg`}>
+                  <div className="bc-val">{v > 0 ? Math.round(v) : ''}</div>
+                  <div className="bc-track"><div className="bc-fill" style={{ height: `${Math.max(v > 0 ? 6 : 0, hPct)}%` }} /></div>
+                  <div className="bc-lbl">{d.slice(8)}</div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </section>
+    )}
     <Table title={tr('effTitle')} note={`${tr('shortNote', { h: fmtNum(Number(minH), t.lang) })}. ${tr('effNote')}`}
       head={[tr('person'), tr('prodHours'), tr('otherWork'), tr('madeDays'), tr('kgh')]}
       rows={people.map(p => [p.name, f(p.hours), p.otherH ? `${f(p.otherH)} h` : '–',
