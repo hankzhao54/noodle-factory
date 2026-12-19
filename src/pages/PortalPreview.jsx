@@ -24,7 +24,7 @@ export default function PortalPreview() {
   const base = useData(async () => {
     const [customers, products, locations, pinfo, rules] = await Promise.all([
       q(db.from('customers').select('id,name,type,address,pack_vacuum,portion_g,delivery_weekdays,active').eq('active', true).order('type').order('name')),
-      q(db.from('products').select('id,name_zh,name_en,name_hu,unit,base_price,min_order_qty,pack_size_g,sort,image_path,active').eq('active', true).order('sort')),
+      q(db.from('products').select('id,name_zh,name_en,name_hu,unit,base_price,min_order_qty,pack_size_g,sort,image_path,active').eq('active', true).eq('visible_to_customers', true).order('sort')),
       q(db.from('customer_locations').select('id,customer_id,name,address,delivery_weekdays,active').eq('active', true).order('sort').order('name')),
       q(db.rpc('product_info')).catch(() => null),
       q(db.rpc('order_rules')).catch(() => null),
