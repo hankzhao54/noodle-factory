@@ -460,6 +460,7 @@ const D = {
   slSaveFirst: ["先保存", "Save first", "Előbb mentsen"],
   emKind_slack: ["Slack 推送", "Slack", "Slack"],
   nav_activity: ["操作记录", "Activity log", "Műveleti napló"],
+  nav_portalPreview: ["客户视角预览", "Customer preview", "Vevői előnézet"],
   acIntro: ["谁在什么时候改了什么：新增、修改、删除，以及用户遇到的错误。点一行看详情。只有管理员能看，记录不能修改。", "Who changed what and when: created, changed, deleted, and errors users saw. Click a row for details. Admins only; entries can't be edited.", "Ki, mikor, mit módosított: létrehozás, módosítás, törlés, valamint a felhasználóknál jelentkező hibák. Kattintson egy sorra a részletekért. Csak adminoknak; a bejegyzések nem módosíthatók."],
   acRange: ["时间范围", "Period", "Időszak"],
   acDays: ["{n} 天", "{n} days", "{n} nap"],

@@ -3,7 +3,7 @@ import { Routes, Route, Navigate, NavLink, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Tag, ClipboardList, Factory, Truck, Boxes, ShoppingCart, BarChart3,
   UtensilsCrossed, Wheat, Building2, Store, SlidersHorizontal, Bell, Coins, BadgePercent,
-  CalendarClock, FileSpreadsheet, Users as UsersIcon, History, Menu, LogOut, Search, Sun, Moon,
+  CalendarClock, FileSpreadsheet, Users as UsersIcon, History, Menu, LogOut, Search, Sun, Moon, Eye,
 } from 'lucide-react'
 import { configured, db, q, todayISO } from './lib/supabase'
 import { useData } from './lib/useData'
@@ -41,6 +41,7 @@ const Activity = lazy(() => import('./pages/Activity'))
 const MonthlyReport = lazy(() => import('./pages/MonthlyReport'))
 const Costs = lazy(() => import('./pages/Costs'))
 const Labels = lazy(() => import('./pages/Labels'))
+const PortalPreview = lazy(() => import('./pages/PortalPreview'))
 
 
 const CHUNK_ERR = /Failed to fetch dynamically imported module|Importing a module script failed|ChunkLoadError|Loading chunk \d+ failed/i
@@ -200,6 +201,7 @@ function StaffShell() {
       ['/monthly-report', 'nav_monthReport', FileSpreadsheet],
       ['/users', 'nav_users', UsersIcon],
       ['/activity', 'nav_activity', History],
+      ['/portal-preview', 'nav_portalPreview', Eye],
     ] : []),
   ]
   const allNav = [
@@ -329,6 +331,7 @@ function StaffShell() {
           {isAdmin && <Route path="/users" element={<Users />} />}
           {isAdmin && <Route path="/activity" element={<Activity />} />}
           {isAdmin && <Route path="/monthly-report" element={<MonthlyReport />} />}
+          {isAdmin && <Route path="/portal-preview" element={<PortalPreview />} />}
           <Route path="/costs" element={<Costs />} />{/* the page itself checks cost_viewers */}
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
