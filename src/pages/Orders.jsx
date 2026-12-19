@@ -147,8 +147,20 @@ export function OrderDetail({ order, customer, products, onClose, onDone, readOn
       toast(t('o_' + status)); onDone()
     } catch (e) { toast(errText(e), 'error'); setBusy(false) }
   }
+  const STEPS = ['submitted', 'confirmed', 'ready', 'delivered']
+  const stepIdx = STEPS.indexOf(order.status)
   return (
-    <Modal title={`#${order.no} · ${customer?.name || ''}${order.store ? ` · ${order.store.name}` : ''}`} onClose={onClose}>
+    <Modal drawer title={`#${order.no} · ${customer?.name || ''}${order.store ? ` · ${order.store.name}` : ''}`} onClose={onClose}>
+      {stepIdx >= 0 && (
+        <ol className="order-steps" aria-label={t('status')}>
+          {STEPS.map((st, i) => (
+            <li key={st} className={i < stepIdx ? 'done' : i === stepIdx ? 'cur' : ''}>
+              <span className="os-dot" />
+              <span>{t('o_' + st)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
       <div className="detail-meta">
         <Status value={order.status} prefix="o" />
         {order.urgent && <span className="tag tag-urgent">🚨 {t('urgent')}</span>}

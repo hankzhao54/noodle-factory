@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { ArrowRight, BarChart3, CheckCircle2, User, Truck, Factory, AlertTriangle, Calendar } from 'lucide-react'
 import { db, q, todayISO } from '../lib/supabase'
 import { useData } from '../lib/useData'
 import { useT, fmtNum, fmtDate, fmtDayShort } from '../lib/i18n'
@@ -16,11 +17,12 @@ export default function Dashboard() {
   const tomorrow = todayISO(1)
   const { data, error } = useData(async () => {
     const defaultUntil = todayISO(LOOKAHEAD_DEFAULT)
-    const [newOrders, tomorrowOrders, runs, batches, pos, pending,
+    const [newOrders, tomorrowOrders, runs, todayOrders, batches, pos, pending,
            products, recipe, mstock, pstock, initialDemand, lots, suppliers, cfgRows, changeReqs] = await Promise.all([
       q(db.from('orders').select('id').eq('status', 'submitted')),
       q(db.from('orders').select('id').eq('delivery_date', tomorrow).neq('status', 'cancelled')),
       q(db.from('deliveries').select('id,status').eq('delivery_date', today)),
+      q(db.from('orders').select('id,status').eq('delivery_date', today).neq('status', 'cancelled')),
       q(db.from('production_batches').select('id,product_id,batches,status').eq('status', 'planned')),
       q(db.from('purchase_orders').select('id').eq('status', 'ordered')),
       isAdmin ? q(db.rpc('list_users')).then(u => u.filter(x => x.role === 'pending')) : Promise.resolve([]),
@@ -42,7 +44,7 @@ export default function Dashboard() {
       ? initialDemand
       : await q(db.from('production_demand').select('*').lte('delivery_date', until))
     const low = mstock.filter(m => m.below_min)
-    return { changeReqs, newOrders, tomorrowOrders, runs, low, batches, pos, pending, products, recipe, mstock, pstock, demand, lots, suppliers,
+    return { changeReqs, newOrders, tomorrowOrders, runs, todayOrders, low, batches, pos, pending, products, recipe, mstock, pstock, demand, lots, suppliers,
              until, warnDays: Number(cfg.lot_expiry_warn_days) || 14 }
   }, [isAdmin, today, tomorrow])
 
@@ -57,12 +59,12 @@ export default function Dashboard() {
     { n: data.pending.length, label: t('pendingAccounts'), to: '/users', urgent: true },
     { n: openRuns, label: t('todayDeliveries'), to: '/deliveries' },
     // first days of the month: last month's report is ready
-    ...(isAdmin && new Date().getDate() <= 5 ? [{ n: '📊', label: t('lastMonthReport'), to: '/monthly-report' }] : []),
+    ...(isAdmin && new Date().getDate() <= 5 ? [{ n: <BarChart3 size={28} strokeWidth={2} />, label: t('lastMonthReport'), to: '/monthly-report', iconOnly: true }] : []),
     { n: data.tomorrowOrders.length, label: t('tomorrowOrders'), to: '/orders' },
     { n: data.batches.length, label: t('openBatches'), to: '/production' },
     { n: data.pos.length, label: t('openPOs'), to: '/purchasing' },
   ]
-  const todo = rows.filter(r => typeof r.n === 'string' || r.n > 0)
+  const todo = rows.filter(r => r.iconOnly || r.n > 0)
 
   // plan for the next days: what still has to be made + materials for open and suggested batches
   const plan = buildPlan({ ...data, batches: data.batches })
@@ -77,20 +79,50 @@ export default function Dashboard() {
   data.low.forEach(m => { (lowBySup[m.default_supplier_id || ''] ||= []).push(m) })
   const allClear = todo.length === 0 && plan.length === 0 && data.low.length === 0 && expiring.length === 0
 
+  const delivTotal = data.todayOrders.length
+  const delivDone = data.todayOrders.filter(o => o.status === 'delivered').length
+  const delivPct = delivTotal ? Math.round((delivDone / delivTotal) * 100) : 100
+  const toMakeKg = Math.round(plan.reduce((s, r) => s + Math.max(0, Number(r.toMake) || 0), 0) * 10) / 10
+
   return (
     <div className="page">
-      <div className="hello">
-        <h1>{fmtDate(new Date(), t.lang)}</h1>
-        <p className="muted">{profile?.display_name}</p>
-      </div>
+      <section className="hero-banner">
+        <div className="hero-top">
+          <div>
+            <div className="hero-date"><Calendar size={14} strokeWidth={2} />{fmtDate(new Date(), t.lang)}</div>
+            <h1>{profile?.display_name ? `${profile.display_name} · ` : ''}{t('nav_dashboard')}</h1>
+          </div>
+          {profile?.display_name && <span className="hello-who"><User size={14} strokeWidth={2} />{profile.display_name}</span>}
+        </div>
+        <div className="hero-metrics">
+          <Link to="/deliveries" className="hero-metric">
+            <div className="hm-head"><Truck size={15} strokeWidth={2} /><span>{t('todayDeliveries')}</span></div>
+            <div className="hm-val">{delivDone}<span> / {delivTotal}</span></div>
+            <div className="hm-bar"><i style={{ width: `${delivPct}%` }} /></div>
+          </Link>
+          <Link to="/production" className="hero-metric">
+            <div className="hm-head"><Factory size={15} strokeWidth={2} /><span>{t('toMake')}</span></div>
+            <div className="hm-val">{fmtNum(toMakeKg, t.lang)}<span> kg</span></div>
+            <div className="hm-sub">{data.batches.length} {t('openBatches')}</div>
+          </Link>
+          <Link to="/inventory" className={`hero-metric ${data.low.length > 0 ? 'is-alert' : ''}`}>
+            <div className="hm-head"><AlertTriangle size={15} strokeWidth={2} /><span>{t('lowStock')}</span></div>
+            <div className="hm-val">{data.low.length}</div>
+            <div className="hm-sub">{expiring.length > 0 ? `${expiring.length} ${t('expiringLots')}` : t('allGood')}</div>
+          </Link>
+        </div>
+      </section>
       <InstallHint />
-      {allClear && <p className="all-good">{t('allGood')}</p>}
+      {allClear && <p className="all-good"><CheckCircle2 size={18} strokeWidth={2} />{t('allGood')}</p>}
       {todo.length > 0 && (
         <ul className="todo-list">
           {todo.map(r => (
             <li key={r.label} className={r.urgent ? 'urgent' : ''}>
               <Link to={r.to}>
-                <span className="todo-n">{r.n}</span>
+                <div className="todo-top">
+                  <span className="todo-n">{r.n}</span>
+                  <ArrowRight size={17} strokeWidth={2} className="todo-ico" aria-hidden="true" />
+                </div>
                 <span className="todo-label">{r.label}</span>
               </Link>
             </li>
@@ -107,9 +139,14 @@ export default function Dashboard() {
           <div className="table-wrap"><table className="table">
             <thead><tr><th>{t('name')}</th><th>{t('byDeliveryDay')}</th><th className="num">{t('demand')}</th><th className="num">{t('onHand')}</th>
               <th className="num">{t('b_planned')}</th><th className="num">{t('toMake')}</th><th className="num">{t('batches')}</th><th>{t('needBy')}</th></tr></thead>
-            <tbody>{plan.map(r => (
+            <tbody>{plan.map(r => {
+              const cov = r.demand > 0 ? Math.min(100, Math.round(((r.onHand + r.planned) / r.demand) * 100)) : 100
+              return (
               <tr key={r.p.id} className={r.toMake > 0 ? 'row-todo' : ''}>
-                <td><b>{t.pick(r.p)}</b></td>
+                <td>
+                  <b>{t.pick(r.p)}</b>
+                  <div className="cov-bar" title={`${cov}%`}><i className={cov >= 100 ? 'ok' : ''} style={{ width: `${cov}%` }} /></div>
+                </td>
                 <td className="plan-days">{r.days.map(x => <span key={x.date} className="day-chip">{fmtDayShort(x.date, t.lang)} <b>{fmtNum(x.qty, t.lang)}</b></span>)}</td>
                 <td className="num">{fmtNum(r.demand, t.lang)} <span className="unit">{r.p.unit}</span></td>
                 <td className="num muted">{fmtNum(r.onHand, t.lang)}</td>
@@ -118,7 +155,8 @@ export default function Dashboard() {
                 <td className="num">{r.suggest || '–'}</td>
                 <td className="nowrap">{r.needBy ? <span className={r.needBy <= todayISO(1) ? 'tag tag-low' : 'tag'}>{fmtDayShort(r.needBy, t.lang)}</span> : '–'}</td>
               </tr>
-            ))}</tbody>
+              )
+            })}</tbody>
           </table></div>
           {short.length > 0 ? (
             <div className="dash-warn">
@@ -132,6 +170,8 @@ export default function Dashboard() {
         </section>
       )}
 
+      {(data.low.length > 0 || expiring.length > 0) && (
+      <div className="bento-2">
       {data.low.length > 0 && (
         <section className="panel dash-panel">
           <div className="panel-head">
@@ -172,6 +212,8 @@ export default function Dashboard() {
             ))}</tbody>
           </table></div>
         </section>
+      )}
+      </div>
       )}
     </div>
   )

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Download, Printer } from 'lucide-react'
 import { db, q, todayISO, supabase } from '../lib/supabase'
 import { useData } from '../lib/useData'
 import { useT, fmtNum, fmtFt, fmtDate } from '../lib/i18n'
@@ -121,8 +122,8 @@ export default function MonthlyReport() {
       <PageHead title={t('nav_monthReport')}>
         <label className="inline-field">{t('reportMonth')}
           <input type="month" value={month} max={todayISO().slice(0, 7)} onChange={e => e.target.value && setMonth(e.target.value)} /></label>
-        {r && <button className="btn" disabled={!closed} title={closed ? '' : t('invAfterMonth')} onClick={printReport}>{t('print')}</button>}
-        {r && <button className="btn" disabled={!closed} title={closed ? '' : t('invAfterMonth')} onClick={() => excel().catch(e => toast(errText(e), 'error'))}>⬇ Excel</button>}
+        {r && <button className="btn" disabled={!closed} title={closed ? '' : t('invAfterMonth')} onClick={printReport}><Printer size={16} strokeWidth={2} />{t('print')}</button>}
+        {r && <button className="btn" disabled={!closed} title={closed ? '' : t('invAfterMonth')} onClick={() => excel().catch(e => toast(errText(e), 'error'))}><Download size={16} strokeWidth={2} />Excel</button>}
       </PageHead>
       <ErrorBox error={error} />
       {!r ? !error && <Loading /> : (<>
@@ -137,6 +138,25 @@ export default function MonthlyReport() {
           <Kpi label={t('rpStockValue')} value={fmtFt(k.stockValue)} sub={t('rpAtMonthEnd')} />
         </div>
         <p className="muted small">{t('rpOrdersLine', { c: r.orders.cancelled, u: r.orders.urgent, o: r.orders.open, cu: r.orders.customers })}</p>
+
+        {r.sales_by_customer.length > 0 && (() => {
+          const top = r.sales_by_customer.slice(0, 8)
+          const maxQ = Math.max(...top.map(x => num(x.qty)), 1)
+          return (
+            <section className="panel chart-panel no-print">
+              <div className="panel-head"><h2>{t('rpSalesByCustomer')}</h2><span className="muted small">Top {top.length} · kg</span></div>
+              <div className="pad hbar-list">
+                {top.map(x => (
+                  <div key={x.name} className="hbar-row">
+                    <div className="hbar-lbl"><span>{x.name}</span>{x.type === 'internal' && <span className="tag tag-internal">{t('internal')}</span>}</div>
+                    <div className="hbar-track"><i className={x.type === 'internal' ? 'is-int' : ''} style={{ width: `${Math.max(3, (num(x.qty) / maxQ) * 100)}%` }} /></div>
+                    <div className="hbar-val"><b>{kg(x.qty, t)}</b></div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )
+        })()}
 
         <Section title={t('rpSalesByProduct')} head={[t('name'), t('rpInternal'), t('rpExternal'), t('qty'), t('rpNetValue')]}
           rows={r.sales_by_product.map(x => [x.name, kg(x.internal_qty, t), kg(x.external_qty, t), <b>{kg(x.qty, t)}</b>, fmtFt(num(x.value))])} />

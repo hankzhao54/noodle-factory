@@ -9,6 +9,7 @@ import '@fontsource/barlow-semi-condensed/700.css'
 import '@fontsource/roboto-condensed/500.css'
 import '@fontsource/roboto-condensed/700.css'
 import './styles.css'
+import './theme.css'
 import { installErrorLogging } from './lib/errorLog'
 import { installMobileTables } from './lib/mobileTables'
 

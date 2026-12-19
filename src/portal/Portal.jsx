@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { MapPin, Clock, ShoppingBag, Sparkles } from 'lucide-react'
 import { db, q, todayISO } from '../lib/supabase'
 import { useData } from '../lib/useData'
 import { useAuth } from '../lib/auth'
@@ -193,6 +194,7 @@ function OrderSheet({ blocked, info, pinfo, internal, catalog, me, rules: baseRu
   const packOf = id => pack[id] || packDef
   const total = cartTotal(catalog, qty, pack, packDef, internal ? null : fees)
   const count = Object.keys(qty).length
+  const totalKg = Math.round(Object.entries(qty).reduce((s, [, v]) => s + Number(v || 0), 0) * 10) / 10
   const packBad = Object.keys(qty).some(id => !packOk(packOf(id)))
 
   async function place() {
@@ -212,6 +214,16 @@ function OrderSheet({ blocked, info, pinfo, internal, catalog, me, rules: baseRu
 
   return (
     <div className="order-sheet">
+      <div className="portal-hero">
+        <div className="portal-hero-top">
+          <span className="portal-hero-badge"><Sparkles size={13} strokeWidth={2.2} />{t('appName')}</span>
+          {rules?.cutoff && <span className="portal-hero-pill"><Clock size={13} strokeWidth={2} />{rules.cutoff}</span>}
+        </div>
+        <h2>{me.name}{store ? ` · ${store.name}` : ''}</h2>
+        {(store ? store.address : me.address) && (
+          <p className="portal-hero-addr"><MapPin size={14} strokeWidth={2} />{store ? store.address : me.address}</p>
+        )}
+      </div>
       <div className="sheet-head">
         {stores.length > 1 && <>
           <span className="field-label">{t('deliverTo')}</span>
@@ -249,12 +261,19 @@ function OrderSheet({ blocked, info, pinfo, internal, catalog, me, rules: baseRu
         producer={info ? [info.company_name, info.company_address].filter(Boolean).join(', ') : null} />}
       <label className="field"><span className="field-label">{t('notes')}</span>
         <textarea rows={2} value={notes} onChange={e => setNotes(e.target.value)} /></label>
-      <div className="cart-bar">
-        <div>
-          <b>{internal ? t('itemsN', { n: count }) : `${fmtFt(total, t.lang)} ${t('netPrice')}`}</b>
-          <span className="muted small">{internal ? (count ? t('internalOrderNote') : t('emptyCart')) : <>{count ? t('itemsN', { n: count }) : t('emptyCart')} · {t('noPayment')}</>}</span>
+      <div className={`cart-bar ${count > 0 ? 'has-items' : ''}`}>
+        <div className="cart-summary">
+          <div className="cart-main">
+            <ShoppingBag size={18} strokeWidth={2} />
+            <b>{internal ? `${fmtNum(totalKg, t.lang)} kg` : `${fmtFt(total, t.lang)}`}</b>
+            {!internal && <span className="cart-net">{t('netPrice')}</span>}
+          </div>
+          <span className="cart-sub">
+            {count ? `${t('itemsN', { n: count })} · ${fmtNum(totalKg, t.lang)} kg` : t('emptyCart')}
+            {!internal && count > 0 ? ` · ${t('noPayment')}` : ''}
+          </span>
         </div>
-        <button className="btn btn-primary" disabled={!count || busy || !!problem || blocked || needStore || packBad} onClick={place}>{urgent ? '🚨 ' + t('placeUrgent') : t('placeOrder')}</button>
+        <button className="btn btn-primary cart-cta" disabled={!count || busy || !!problem || blocked || needStore || packBad} onClick={place}>{urgent ? '🚨 ' + t('placeUrgent') : t('placeOrder')}</button>
       </div>
     </div>
   )

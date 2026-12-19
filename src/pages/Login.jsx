@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useT } from '../lib/i18n'
 import { LangSwitch } from '../App'
@@ -9,6 +10,7 @@ export default function Login() {
   const [mode, setMode] = useState('in')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPw, setShowPw] = useState(false)
   const [msg, setMsg] = useState(null)
   const [busy, setBusy] = useState(false)
 
@@ -43,8 +45,13 @@ export default function Login() {
           <label className="field"><span className="field-label">{t('email')}</span>
             <input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
           <label className="field"><span className="field-label">{t('password')}</span>
-            <input type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} minLength={6} required
-              value={password} onChange={e => setPassword(e.target.value)} /></label>
+            <div className="pw-wrap">
+              <input type={showPw ? 'text' : 'password'} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} minLength={6} required
+                value={password} onChange={e => setPassword(e.target.value)} />
+              <button type="button" className="pw-eye" onClick={() => setShowPw(s => !s)} aria-label={showPw ? 'Hide password' : 'Show password'}>
+                {showPw ? <EyeOff size={16} strokeWidth={2} /> : <Eye size={16} strokeWidth={2} />}
+              </button>
+            </div></label>
           {msg && <p className={msg.kind === 'error' ? 'error-box' : 'ok-box'}>{msg.text}</p>}
           <button className="btn btn-primary btn-block" disabled={busy}>{mode === 'in' ? t('signIn') : t('signUp')}</button>
           <button type="button" className="btn-link" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setMsg(null) }}>
