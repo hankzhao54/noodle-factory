@@ -1,13 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import QRCode from 'qrcode'
-import { toPng } from 'html-to-image'
-import { jsPDF } from 'jspdf'
 import { db, q } from '../lib/supabase'
 import { useData } from '../lib/useData'
 import { useAuth } from '../lib/auth'
 import { useT, fmtNum } from '../lib/i18n'
 import { Modal, Field, Loading, NumInput, useToast, errText } from './ui'
+
+// Heavy libraries (qrcode / jspdf / html-to-image) are loaded on demand so pages that only
+// import small helpers from this file (Portal, Orders, Deliveries, Labels) stay lean.
+let qrLibCache = null
+let qrLibPromise = null
+const loadQR = () => (qrLibPromise ||= import('qrcode').then(m => { qrLibCache = m.default; return qrLibCache }))
 
 /* Brother DK rolls that fit the QL-810W. w × h = the label as it is read (mm). */
 export const LABEL_SIZES = [
@@ -131,6 +134,8 @@ export default function LabelPrint({ batchId, sampleProductId, onClose, pack = f
   const [pdfUrl, setPdfUrl] = useState(null)
   const renderBox = useRef(null)
   const [qr, setQr] = useState('')
+  const [qrReady, setQrReady] = useState(!!qrLibCache)
+  const [busy, setBusy] = useState(false)
   const [settings, setSettings] = useState(null)
   const [packNote, setPackNote] = useState('')
   const packs = useData(() => pack && batchId ? q(db.from('pack_labels').select('*').eq('batch_id', batchId).order('printed_at')) : Promise.resolve([]), [pack, batchId])
@@ -168,10 +173,16 @@ export default function LabelPrint({ batchId, sampleProductId, onClose, pack = f
     setAmount(kg >= 1 ? Math.floor(kg * 10 + 1e-6) / 10 : kg); setUnit('kg')
   }, [data, amount])
   const lot = data?.batch.lot_no || ''
+  const needQr = !pack || !!opt.showQr
   useEffect(() => {
-    if (!lot) return
-    QRCode.toString(traceUrl(lot), { type: 'svg', margin: 0, errorCorrectionLevel: 'M' }).then(setQr)
-  }, [lot])
+    if (!lot || !needQr) return
+    let live = true
+    loadQR().then(QRCode => {
+      if (live) setQrReady(true)
+      return QRCode.toString(traceUrl(lot), { type: 'svg', margin: 0, errorCorrectionLevel: 'M' })
+    }).then(svg => { if (live) setQr(svg) }).catch(() => {})
+    return () => { live = false }
+  }, [lot, needQr])
 
   const size = LABEL_SIZES.find(s => s.id === opt.size) || LABEL_SIZES[0]
   const w = size.custom ? (opt.cw || 62) : size.w
@@ -211,21 +222,13 @@ export default function LabelPrint({ batchId, sampleProductId, onClose, pack = f
     const win = window.open(url, '_blank')
     if (!win) window.location.href = url
   }
-  function newPdf() {
-    return new jsPDF({ unit: 'mm', format: [w, h], orientation: w > h ? 'landscape' : 'portrait', compress: true })
-  }
-
-  // rotate a label canvas 90° clockwise (for printers/phones that feed the roll portrait)
-  function rotated(c) {
-    const r = document.createElement('canvas')
-    r.width = c.height; r.height = c.width
-    const g = r.getContext('2d')
-    g.translate(r.width, 0); g.rotate(Math.PI / 2); g.drawImage(c, 0, 0)
-    return r
-  }
-
-  function printSimple(ids = idFor) {
+  async function printSimple(ids = idFor) {
+    setBusy(true)
     try {
+      const [{ jsPDF }] = await Promise.all([
+        import('jspdf'),
+        opt.showQr && !qrLibCache ? loadQR() : Promise.resolve(),
+      ])
       const rot = false
       const pw = w, ph = h
       const orient = pw > ph ? 'landscape' : 'portrait'
@@ -238,11 +241,14 @@ export default function LabelPrint({ batchId, sampleProductId, onClose, pack = f
       }
       deliverPdf(pdf.output('blob'))
     } catch (e) { toast(errText(e), 'error') }
+    finally { setBusy(false) }
   }
 
   // PNG images, one per label: for Brother iPrint&Label or other label apps
   async function shareImages(ids = idFor) {
+    setBusy(true)
     try {
+      if (opt.showQr && !qrLibCache) await loadQR()
       const files = []
       for (let i = 0; i < Math.min(copies, 50); i++) {
         const c = drawSimpleLabel({ ...label, margin: opt.marginImg, labelId: ids(i) })
@@ -258,6 +264,7 @@ export default function LabelPrint({ batchId, sampleProductId, onClose, pack = f
         })
       }
     } catch (e) { if (e?.name !== 'AbortError') toast(errText(e), 'error') }
+    finally { setBusy(false) }
   }
 
   useEffect(() => {
@@ -265,10 +272,14 @@ export default function LabelPrint({ batchId, sampleProductId, onClose, pack = f
     let cancelled = false
     ;(async () => {
       try {
-        await (document.fonts?.ready || Promise.resolve())
+        const [{ jsPDF }, { toPng }] = await Promise.all([
+          import('jspdf'),
+          import('html-to-image'),
+          document.fonts?.ready || Promise.resolve(),
+        ])
         await new Promise(r => setTimeout(r, 50))
         const nodes = [...(renderBox.current?.children || [])]
-        const pdf = newPdf()
+        const pdf = new jsPDF({ unit: 'mm', format: [w, h], orientation: w > h ? 'landscape' : 'portrait', compress: true })
         for (let i = 0; i < nodes.length; i++) {
           const png = await toPng(nodes[i], { pixelRatio: 4, backgroundColor: '#ffffff' })
           if (i) pdf.addPage([w, h], w > h ? 'landscape' : 'portrait')
@@ -295,17 +306,20 @@ export default function LabelPrint({ batchId, sampleProductId, onClose, pack = f
   if (!data || !settings) return <Modal title={t('printLabels')} onClose={onClose}><Loading /></Modal>
 
   const simple = pack || opt.template === 'simple'
-  const label = { ...data, lot, qr, settings, lang: opt.lang, ingredients: opt.ingredients, w, h, packedAt: pack ? new Date() : null,
+  const label = { ...data, lot, qr, qrReady, settings, lang: opt.lang, ingredients: opt.ingredients, w, h, packedAt: pack ? new Date() : null,
                   simple, recorder, maker: pack ? (maker || '') : '', amount, unit, showQr: !!opt.showQr, margin: touch ? opt.marginImg : opt.margin, font: opt.font,
                   showStorage: opt.showStorage !== false, showProducer: opt.showProducer !== false, showNutrition: !!opt.showNutrition }
   const idFor = i => pack ? packId(nextSeq + i) : copies > 1 ? `${lot}-${String(i + 1).padStart(2, '0')}` : lot
   // packing labels: reserve the pack numbers first (recorded), then print with exactly those numbers
   async function packPrint(fn) {
+    if (busy) return
+    setBusy(true)
     try {
       const from = await q(db.rpc('reserve_pack_labels', { p_batch: batchId, p_labels: Math.min(copies, 200), p_qty: amount, p_unit: unit, p_note: packNote || null }))
       await fn(i => packId(from + i))
       packs.reload(); onPrinted?.()
     } catch (e) { toast(errText(e), 'error') }
+    finally { setBusy(false) }
   }
   const prevPacks = packs.data || []
   const prevLabels = prevPacks.reduce((a, x) => a + x.labels, 0)
@@ -402,13 +416,13 @@ export default function LabelPrint({ batchId, sampleProductId, onClose, pack = f
       <div className="modal-foot">
         {!pack && <button className="btn btn-quiet" disabled={!qr || !(copies > 0) || printing} onClick={() => setPrinting(true)}>{t('browserPrint')}</button>}
         {simple && (touch
-          ? <button className="btn btn-quiet" disabled={!(copies > 0)} onClick={() => pack ? packPrint(printSimple) : printSimple()}>{t('sharePdf')}</button>
-          : <button className="btn btn-quiet" disabled={!(copies > 0)} onClick={() => pack ? packPrint(shareImages) : shareImages()}>{t('shareImage')}</button>)}
+          ? <button className="btn btn-quiet" disabled={busy || !(copies > 0)} onClick={() => pack ? packPrint(printSimple) : printSimple()}>{t('sharePdf')}</button>
+          : <button className="btn btn-quiet" disabled={busy || !(copies > 0)} onClick={() => pack ? packPrint(shareImages) : shareImages()}>{t('shareImage')}</button>)}
         {pdfUrl && <a className="btn btn-quiet" href={pdfUrl} target="_blank" rel="noreferrer">{t('openPdfAgain')}</a>}
         <span className="grow" />
         <button className="btn" onClick={onClose}>{t('close')}</button>
         {simple ? (
-          <button className="btn btn-primary" disabled={!(copies > 0) || (pack && packs.loading)} onClick={() => { const fn = touch ? shareImages : printSimple; pack ? packPrint(fn) : fn() }}>{t('print')} × {copies || 0}</button>
+          <button className="btn btn-primary" disabled={busy || !(copies > 0) || (pack && packs.loading)} onClick={() => { const fn = touch ? shareImages : printSimple; pack ? packPrint(fn) : fn() }}>{t('print')} × {copies || 0}</button>
         ) : fullPdf ? (
           <button className="btn btn-primary" onClick={() => deliverPdf(fullPdf)}>{t('pdfReadyPrint')}</button>
         ) : (
@@ -550,8 +564,8 @@ export function drawSimpleLabel(props) {
 
   // QR (optional): whole-pixel modules so it stays sharp on a 300 dpi head
   let x0 = Math.round(pad)
-  if (props.showQr && lot) {
-    const qr = QRCode.create(traceUrl(lot), { errorCorrectionLevel: 'M' })
+  if (props.showQr && lot && qrLibCache) {
+    const qr = qrLibCache.create(traceUrl(lot), { errorCorrectionLevel: 'M' })
     const n = qr.modules.size
     const cell = Math.max(1, Math.floor((Math.min(h * 0.6, w * 0.27, h - 2) * PX_PER_MM) / n))
     const qrPx = cell * n
@@ -661,7 +675,7 @@ function CanvasPreview(props) {
   const [src, setSrc] = useState('')
   const [fontTick, setFontTick] = useState(0)
   useEffect(() => { labelFontsReady().then(() => setFontTick(x => x + 1)) }, [])
-  const key = JSON.stringify([props.w, props.h, props.lot, props.lang, props.recorder, props.maker, props.amount, props.unit, props.labelId, props.showQr, props.showStorage, props.showProducer, props.showNutrition, props.margin, props.settings?.label_producer, props.settings?.label_address, fontTick])
+  const key = JSON.stringify([props.w, props.h, props.lot, props.lang, props.recorder, props.maker, props.amount, props.unit, props.labelId, props.showQr, props.qrReady, props.showStorage, props.showProducer, props.showNutrition, props.margin, props.font, props.settings?.label_producer, props.settings?.label_address, fontTick])
   useEffect(() => { setSrc(drawSimpleLabel(props).toDataURL('image/png')) }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   return <img src={src} alt="" style={{ width: '100%', height: 'auto', display: 'block' }} />
 }

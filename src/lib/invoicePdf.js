@@ -1,6 +1,3 @@
-import { jsPDF } from 'jspdf'
-import { toCanvas } from 'html-to-image'
-
 // Monthly invoice draft (díjbekérő / proforma) for one customer or store, as an A4 PDF.
 // Not a tax invoice: the real invoice will come from szamlazz.hu later. Always in Hungarian.
 // The page is laid out as HTML (so accents like ő/ű render with the app font) and rasterised into the PDF.
@@ -57,6 +54,7 @@ export function invoiceHtml({ seller, buyer, number, issueDate, periodFrom, peri
 
 // A4 PDF: the HTML is laid out 794 px wide (A4 at 96 dpi) and sliced into pages
 export async function invoicePdfBlob(html) {
+  const [{ jsPDF }, { toCanvas }] = await Promise.all([import('jspdf'), import('html-to-image')])
   const host = document.createElement('div')
   host.className = 'inv-host'
   host.innerHTML = html

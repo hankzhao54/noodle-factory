@@ -1,10 +1,12 @@
-import { useContext, useEffect, useState, lazy, Suspense } from 'react'
+import { Component, useContext, useEffect, useState, lazy, Suspense } from 'react'
 import { Routes, Route, Navigate, NavLink, useLocation } from 'react-router-dom'
 import { configured, db, q } from './lib/supabase'
 import { useData } from './lib/useData'
 import { AuthProvider, useAuth } from './lib/auth'
-import { LangContext, LANGS, useT } from './lib/i18n'
+import { LangContext, LANGS, useT, translate } from './lib/i18n'
+import { logError } from './lib/errorLog'
 import { ToastProvider, Loading } from './components/ui'
+import IdleLogout from './components/IdleLogout'
 import Login from './pages/Login'
 import RequestAccess from './pages/RequestAccess'
 // Pages are loaded on demand (React.lazy) so the heavy libraries they pull in
@@ -35,6 +37,40 @@ const Costs = lazy(() => import('./pages/Costs'))
 const Labels = lazy(() => import('./pages/Labels'))
 
 
+const CHUNK_ERR = /Failed to fetch dynamically imported module|Importing a module script failed|ChunkLoadError|Loading chunk \d+ failed/i
+
+class ErrorBoundary extends Component {
+  state = { error: null }
+  static getDerivedStateFromError(error) { return { error } }
+  componentDidCatch(error) {
+    const msg = error?.message || String(error)
+    logError(msg, { source: 'boundary' })
+    // after a new deploy, old tabs can ask for a removed lazy chunk; reload once automatically
+    if (CHUNK_ERR.test(msg)) {
+      try {
+        const key = 'nf-chunk-reload'
+        if (Date.now() - Number(sessionStorage.getItem(key) || 0) > 15000) {
+          sessionStorage.setItem(key, String(Date.now()))
+          window.location.reload()
+        }
+      } catch { /* ignore */ }
+    }
+  }
+  render() {
+    if (!this.state.error) return this.props.children
+    const lang = localStorage.getItem('nf-lang') || 'hu'
+    const reloadLabel = translate(lang, 'refresh')
+    const title = lang === 'zh' ? '页面出错了' : lang === 'en' ? 'Something went wrong' : 'Hiba történt'
+    return (
+      <div className="center-screen"><div className="card-plain stack">
+        <h2>{title}</h2>
+        <p className="muted small">{this.state.error?.message || String(this.state.error)}</p>
+        <div><button className="btn btn-primary" onClick={() => window.location.reload()}>{reloadLabel}</button></div>
+      </div></div>
+    )
+  }
+}
+
 export default function App() {
   const [lang, setLangState] = useState(() => localStorage.getItem('nf-lang') || 'hu')
   const setLang = l => { setLangState(l); localStorage.setItem('nf-lang', l); document.documentElement.lang = l }
@@ -49,13 +85,15 @@ export default function App() {
   return (
     <LangContext.Provider value={{ lang, setLang }}>
       <ToastProvider>
-        <Suspense fallback={<div className="center-screen"><Loading /></div>}>
-          <Routes>
-            {/* legal pages are public: no sign-in needed */}
-            <Route path="/legal/:doc" element={<LegalPage />} />
-            <Route path="*" element={<AuthProvider><Gate /></AuthProvider>} />
-          </Routes>
-        </Suspense>
+        <ErrorBoundary>
+          <Suspense fallback={<div className="center-screen"><Loading /></div>}>
+            <Routes>
+              {/* legal pages are public: no sign-in needed */}
+              <Route path="/legal/:doc" element={<LegalPage />} />
+              <Route path="*" element={<AuthProvider><Gate /></AuthProvider>} />
+            </Routes>
+          </Suspense>
+        </ErrorBoundary>
       </ToastProvider>
     </LangContext.Provider>
   )
@@ -79,17 +117,19 @@ export const useLang = () => useContext(LangContext)
 
 export function LangSwitch({ dark }) {
   const { lang, setLang } = useLang()
+  const auth = useAuth()
   return (
     <div className={`lang-switch ${dark ? 'on-dark' : ''}`} role="group" aria-label="Language">
       {LANGS.map(l => (
         <button key={l.code} aria-pressed={lang === l.code} className={lang === l.code ? 'on' : ''}
-          onClick={() => { setLang(l.code); db.rpc('set_my_lang', { p_lang: l.code }) }}>{l.label}</button>
+          onClick={() => {
+            setLang(l.code)
+            if (auth?.session) db.rpc('set_my_lang', { p_lang: l.code }).then(() => {}, () => {})
+          }}>{l.label}</button>
       ))}
     </div>
   )
 }
-
-import IdleLogout from './components/IdleLogout'
 
 function StaffShell() {
   const t = useT()

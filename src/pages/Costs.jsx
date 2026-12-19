@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { db, q, todayISO, supabase } from '../lib/supabase'
 import { useData } from '../lib/useData'
 import { useT, fmtNum, fmtFt } from '../lib/i18n'
-import { Loading, ErrorBox, PageHead, BlurNum, errText } from '../components/ui'
+import { Loading, ErrorBox, PageHead, BlurNum, useToast, errText } from '../components/ui'
 
 // Cost analysis (Nov 2026). Only people in noodle.cost_viewers see this page (not every admin).
 // Labour: hours × hourly wage from 101base (ShiftDesk, location "101 Pastafactory") via the edge function noodle-costs.
@@ -214,6 +214,7 @@ const firstName = x => String(x || '').trim().split(/\s+/)[0].toLowerCase()
 const r1 = v => Math.round(v * 10) / 10
 
 function Efficiency({ tr, t, rows, batches, minH, flags }) {
+  const toast = useToast()
   const flagged = new Set((flags.data || []).map(x => x.day))
   const [busy, setBusy] = useState(null)
   async function toggle(day) {
@@ -222,7 +223,7 @@ function Efficiency({ tr, t, rows, batches, minH, flags }) {
       if (flagged.has(day)) await q(db.from('cost_day_flags').delete().eq('day', day))
       else await q(db.from('cost_day_flags').insert({ day }))
       await flags.reload()
-    } catch (e) { alert(errText(e)) }
+    } catch (e) { toast(errText(e), 'error') }
     setBusy(null)
   }
   // production hours per person per day (101base) and kg per day (noodle)
@@ -334,12 +335,13 @@ function Scenario({ tr, t, s, avgWage, matKg }) {
 }
 
 function Settings({ tr, s, reload }) {
+  const toast = useToast()
   const [msg, setMsg] = useState('')
   async function save(key, value) {
     try {
       await q(db.from('cost_settings').upsert({ key, value: n(value), updated_at: new Date().toISOString() }))
       setMsg(tr('saved')); setTimeout(() => setMsg(''), 1500); reload()
-    } catch (e) { alert(errText(e)) }
+    } catch (e) { toast(errText(e), 'error') }
   }
   return (
     <section className="panel">

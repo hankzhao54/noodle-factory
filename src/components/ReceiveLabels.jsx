@@ -99,7 +99,7 @@ export default function ReceiveLabels({ poId, onClose }) {
       await labelFontsReady()
       const cs = canvases(kind)
       if (kind === 'images') await shareCanvases(cs, `P${data.po.no}`)
-      else await deliverPdf(pdfFromCanvases(cs, w, h), `P${data.po.no}-labels`)
+      else await deliverPdf(await pdfFromCanvases(cs, w, h), `P${data.po.no}-labels`)
     } catch (e) { if (e?.name !== 'AbortError') toast(errText(e), 'error') }
     finally { setBusy(false) }
   }

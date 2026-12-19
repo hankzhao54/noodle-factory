@@ -3,7 +3,7 @@ import { downloadXlsx } from '../lib/excel'
 import { db, q, todayISO } from '../lib/supabase'
 import { useData } from '../lib/useData'
 import { useT, fmtNum, fmtFt } from '../lib/i18n'
-import { Loading, ErrorBox, PageHead, Empty } from '../components/ui'
+import { Loading, ErrorBox, PageHead, Empty, useToast, errText } from '../components/ui'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 
@@ -199,8 +199,9 @@ function Kpi({ label, value, sub }) {
 
 function Section({ title, note, head, rows, bars, barCol, file }) {
   const t = useT()
+  const toast = useToast()
   const max = bars?.length ? Math.max(...bars, 0) : 0
-  const toExcel = () => downloadXlsx(file, [{ name: title, title, head, rows }], t.lang).catch(e => alert(e.message))
+  const toExcel = () => downloadXlsx(file, [{ name: title, title, head, rows }], t.lang).catch(e => toast(errText(e), 'error'))
   return (
     <section className="panel">
       <div className="panel-head"><h2>{title}</h2>{rows.length > 0 && <button type="button" className="btn btn-sm btn-quiet" onClick={toExcel}>Excel ↓</button>}</div>

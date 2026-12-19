@@ -87,7 +87,7 @@ export default function Deliveries() {
       const cs = list.map(o => drawSimpleLabel({ w, h, margin: isTouch() ? paper.marginImg : paper.margin, textLines: shipLabelLines(o, shipTo(o), prod, run(o.delivery_id)) }))
       const name = list.length === 1 ? `ship-${list[0].no}` : `ship-${date}`
       if (isTouch()) await shareCanvases(cs, name)
-      else await deliverPdf(pdfFromCanvases(cs, w, h), name)
+      else await deliverPdf(await pdfFromCanvases(cs, w, h), name)
     } catch (e) { if (e?.name !== 'AbortError') toast(errText(e), 'error') }
   }
   const isInternal = o => cust(o.customer_id)?.type === 'internal'
@@ -799,20 +799,25 @@ function RunForm({ date, run, onClose, onDone }) {
   const t = useT()
   const toast = useToast()
   const [v, setV] = useState({ delivery_date: run?.delivery_date || date, driver: run?.driver || '', vehicle: run?.vehicle || '', notes: run?.notes || '' })
+  const [askDel, setAskDel] = useState(false)
+  const [busy, setBusy] = useState(false)
   async function save(e) {
     e.preventDefault()
+    if (busy) return
+    setBusy(true)
     try {
       if (run) await q(db.from('deliveries').update(v).eq('id', run.id))
       else await q(db.from('deliveries').insert(v))
       onDone()
-    } catch (err) { toast(errText(err), 'error') }
+    } catch (err) { toast(errText(err), 'error'); setBusy(false) }
   }
   async function remove() {
-    if (!confirm(t('confirmDelete'))) return
+    if (busy) return
+    setBusy(true)
     try {
       await q(db.from('orders').update({ delivery_id: null }).eq('delivery_id', run.id).neq('status', 'delivered'))
       await q(db.from('deliveries').delete().eq('id', run.id)); onDone()
-    } catch (err) { toast(errText(err), 'error') }
+    } catch (err) { toast(errText(err), 'error'); setBusy(false) }
   }
   return (
     <Modal title={run ? `${t('run')} D${run.no}` : t('newRun')} onClose={onClose}>
@@ -823,10 +828,12 @@ function RunForm({ date, run, onClose, onDone }) {
         <Field label={t('vehicle')}><input value={v.vehicle} onChange={e => setV({ ...v, vehicle: e.target.value })} /></Field>
         <Field label={t('notes')}><input value={v.notes} onChange={e => setV({ ...v, notes: e.target.value })} /></Field>
         <div className="modal-foot">
-          {run && run.status !== 'done' && <button type="button" className="btn btn-danger-quiet" onClick={remove}>{t('delete')}</button>}
+          {run && run.status !== 'done' && (askDel
+            ? <button type="button" className="btn btn-danger" disabled={busy} onClick={remove}>{t('confirmDelete')}</button>
+            : <button type="button" className="btn btn-danger-quiet" disabled={busy} onClick={() => setAskDel(true)}>{t('delete')}</button>)}
           <span className="grow" />
           <button type="button" className="btn" onClick={onClose}>{t('cancel')}</button>
-          <button className="btn btn-primary">{t('save')}</button></div>
+          <button className="btn btn-primary" disabled={busy}>{t('save')}</button></div>
       </form>
     </Modal>
   )

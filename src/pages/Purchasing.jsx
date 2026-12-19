@@ -11,6 +11,7 @@ export default function Purchasing() {
   const [filter, setFilter] = useState('open')
   const [open, setOpen] = useState(null)        // PO being edited / received
   const [labelsFor, setLabelsFor] = useState(null)  // PO id to print goods-in labels for
+  const [draftBusy, setDraftBusy] = useState(null)
   const { data, loading, error, reload } = useData(async () => {
     const [pos, suppliers, materials, low] = await Promise.all([
       q(db.from('purchase_orders').select('*, purchase_order_lines(qty, unit_price)').order('created_at', { ascending: false }).limit(200)),
@@ -29,6 +30,8 @@ export default function Purchasing() {
   const packSizeOf = Object.fromEntries((data?.materials || []).map(m => [m.id, m.pack_size]))
   // create a draft PO for one supplier, pre-filled with every low item from that supplier
   async function draftFromLow(supplierId) {
+    if (draftBusy) return
+    setDraftBusy(supplierId)
     try {
       const po = await q(db.from('purchase_orders').insert({ supplier_id: supplierId }).select().single())
       const lines = data.low.filter(m => m.default_supplier_id === supplierId).map(m => ({
@@ -42,6 +45,7 @@ export default function Purchasing() {
       if (lines.length) await q(db.from('purchase_order_lines').insert(lines))
       await reload(); setOpen(po)
     } catch (e) { toast(errText(e), 'error') }
+    finally { setDraftBusy(null) }
   }
 
   const lowBySupplier = {}
@@ -61,7 +65,7 @@ export default function Purchasing() {
               <li key={sid}>
                 <span className="low-sup">{sid ? supName(sid) : '–'}</span>
                 <span className="low-items">{items.map(m => `${t.pick(m)} ${fmtNum(m.on_hand, t.lang)}/${fmtNum(m.min_stock, t.lang)} ${m.unit}` + (Number(m.on_order) > 0 ? ` (${t('onOrder')} ${fmtNum(m.on_order, t.lang)})` : '')).join(' · ')}</span>
-                {sid && <button className="btn btn-sm" onClick={() => draftFromLow(sid)}>{t('addToPO')}</button>}
+                {sid && <button className="btn btn-sm" disabled={draftBusy === sid} onClick={() => draftFromLow(sid)}>{t('addToPO')}</button>}
               </li>
             ))}
           </ul>
@@ -131,11 +135,13 @@ function POEditor({ po, data, supName, onClose, onDone, onPrint }) {
     const keep = L.filter(l => l.material_id && l.qty > 0)
     // replace lines (simple + safe while the PO is not received yet)
     await q(db.from('purchase_order_lines').delete().eq('po_id', saved.id))
-    if (keep.length) await q(db.from('purchase_order_lines').insert(keep.map(l => ({
-      po_id: saved.id, material_id: l.material_id, qty: l.qty, unit_price: l.unit_price || 0,
-    }))))
-    if (late) return await q(db.from('purchase_orders').update({ status }).eq('id', saved.id).select().single())
-    return saved
+    const inserted = keep.length
+      ? await q(db.from('purchase_order_lines').insert(keep.map(l => ({
+          po_id: saved.id, material_id: l.material_id, qty: l.qty, unit_price: l.unit_price || 0,
+        }))).select('id'))
+      : []
+    if (late) return { po: await q(db.from('purchase_orders').update({ status }).eq('id', saved.id).select().single()), keep, inserted }
+    return { po: saved, keep, inserted }
   }
 
   async function save(status) {
@@ -147,13 +153,11 @@ function POEditor({ po, data, supName, onClose, onDone, onPrint }) {
   async function receive() {
     setBusy(true)
     try {
-      await persist()
-      const fresh = await q(db.from('purchase_order_lines').select('id,material_id').eq('po_id', po.id))
-      const byMat = {}
-      L.forEach(l => { byMat[l.material_id] = l })
-      const payload = fresh.map(f => {
-        const l = byMat[f.material_id] || {}
-        return { line_id: f.id, received_qty: l.received_qty ?? l.qty, lot_no: l.lot_no || '', expiry_date: l.expiry_date || '' }
+      const { keep, inserted } = await persist()
+      // pair by row index so duplicate materials on one PO keep their own lot / qty / expiry
+      const payload = inserted.map((row, idx) => {
+        const l = keep[idx] || {}
+        return { line_id: row.id, received_qty: l.received_qty ?? l.qty, lot_no: l.lot_no || '', expiry_date: l.expiry_date || '' }
       })
       await q(db.rpc('receive_purchase_order', { p_po_id: po.id, p_lines: payload }))
       toast(t('po_received')); onDone(printAfter ? po.id : null)

@@ -112,6 +112,7 @@ function Adjust({ kind, row, lots = [], onClose, onDone }) {
   const [note, setNote] = useState('')
   const [lotKey, setLotKey] = useState('')      // '' = all lots / earliest expiry first
   const [expiry, setExpiry] = useState('')
+  const [busy, setBusy] = useState(false)
   const lot = lots.find(l => (l.lot_no || '') === lotKey && lotKey !== '')
   const base = mode === 'count' && lot ? Number(lot.remaining) : Number(row.on_hand)
   const delta = mode === 'count' ? (qty ?? base) - base : -(qty || 0)
@@ -119,6 +120,8 @@ function Adjust({ kind, row, lots = [], onClose, onDone }) {
   async function save(e) {
     e.preventDefault()
     if (!delta) return onClose()
+    if (busy) return
+    setBusy(true)
     try {
       await q(db.rpc('adjust_stock', {
         p_kind: kind, p_id: row.id, p_mode: mode, p_qty: qty ?? base, p_note: note || null,
@@ -126,7 +129,7 @@ function Adjust({ kind, row, lots = [], onClose, onDone }) {
         p_expiry: kind === 'material' && mode === 'count' && !lotKey && expiry ? expiry : null,
       }))
       toast(t('saved')); onDone()
-    } catch (err) { toast(errText(err), 'error') }
+    } catch (err) { toast(errText(err), 'error'); setBusy(false) }
   }
 
   return (
@@ -154,7 +157,7 @@ function Adjust({ kind, row, lots = [], onClose, onDone }) {
         <div className="modal-foot">
           <span className="grow" />
           <button type="button" className="btn" onClick={onClose}>{t('cancel')}</button>
-          <button className="btn btn-primary">{t('save')}</button>
+          <button className="btn btn-primary" disabled={busy}>{t('save')}</button>
         </div>
       </form>
     </Modal>

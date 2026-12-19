@@ -22,6 +22,7 @@ export default function Production() {
   const [adding, setAdding] = useState(null)
   const [labelFor, setLabelFor] = useState(null)
   const [undoAsk, setUndoAsk] = useState(null)       // batch id waiting for "yes, undo"
+  const [busyId, setBusyId] = useState(null)
   const { isAdmin } = useAuth()
   const { data, loading, error, reload } = useData(async () => {
     const [products, recipe, mstock, pstock, demand, batches] = await Promise.all([
@@ -56,13 +57,19 @@ export default function Production() {
 
   // admin: put a batch finished by mistake back to planned (stock and lot are reversed)
   async function undoFinish(b) {
+    if (busyId) return
+    setBusyId(b.id)
     try { await q(db.rpc('undo_production', { p_batch_id: b.id })); setUndoAsk(null); toast(t('undoFinishDone')); reload() }
     catch (e) { setUndoAsk(null); toast(/lot already used/.test(e.message || '') ? t('undoFinishUsed') : errText(e), 'error') }
+    finally { setBusyId(null) }
   }
 
   async function cancelBatch(b) {
+    if (busyId) return
+    setBusyId(b.id)
     try { await q(db.from('production_batches').update({ status: 'cancelled' }).eq('id', b.id)); reload() }
     catch (e) { toast(errText(e), 'error') }
+    finally { setBusyId(null) }
   }
 
   return (
@@ -136,11 +143,11 @@ export default function Production() {
                 <td><Status value={b.status} prefix="b" /></td>
                 <td className="act">{b.status === 'done' && <>
                   {isAdmin && (undoAsk === b.id
-                    ? <button className="btn btn-sm btn-danger" onClick={() => undoFinish(b)}>{t('undoFinishConfirm')}</button>
-                    : <button className="btn btn-quiet btn-sm" title={t('undoFinishHint')} onClick={() => setUndoAsk(b.id)}>{t('undoFinish')}</button>)}
+                    ? <button className="btn btn-sm btn-danger" disabled={busyId === b.id} onClick={() => undoFinish(b)}>{t('undoFinishConfirm')}</button>
+                    : <button className="btn btn-quiet btn-sm" disabled={busyId === b.id} title={t('undoFinishHint')} onClick={() => setUndoAsk(b.id)}>{t('undoFinish')}</button>)}
                   <button className="btn btn-sm" onClick={() => setLabelFor(b.id)}>{t('printLabels')}</button></>}{b.status === 'planned' && <>
-                  <button className="btn btn-quiet" onClick={() => cancelBatch(b)}>{t('cancel')}</button>
-                  <button className="btn btn-sm btn-primary" onClick={() => setFinishing(b)}>{t('finish')}</button>
+                  <button className="btn btn-quiet" disabled={busyId === b.id} onClick={() => cancelBatch(b)}>{t('cancel')}</button>
+                  <button className="btn btn-sm btn-primary" disabled={busyId === b.id} onClick={() => setFinishing(b)}>{t('finish')}</button>
                 </>}</td>
               </tr>
             )
@@ -159,11 +166,14 @@ function AddBatch({ init, products, onClose, onDone }) {
   const t = useT()
   const toast = useToast()
   const [v, setV] = useState({ ...init, notes: '' })
+  const [busy, setBusy] = useState(false)
   const p = products.find(x => x.id === v.product_id) || {}
   async function save(e) {
     e.preventDefault()
+    if (busy) return
+    setBusy(true)
     try { await q(db.from('production_batches').insert(v)); toast(t('saved')); onDone() }
-    catch (err) { toast(errText(err), 'error') }
+    catch (err) { toast(errText(err), 'error'); setBusy(false) }
   }
   return (
     <Modal title={t('planBatch')} onClose={onClose}>
@@ -180,7 +190,7 @@ function AddBatch({ init, products, onClose, onDone }) {
         <Field label={t('notes')}><input value={v.notes} onChange={e => setV({ ...v, notes: e.target.value })} /></Field>
         <div className="modal-foot"><span className="grow" />
           <button type="button" className="btn" onClick={onClose}>{t('cancel')}</button>
-          <button className="btn btn-primary">{t('save')}</button></div>
+          <button className="btn btn-primary" disabled={busy}>{t('save')}</button></div>
       </form>
     </Modal>
   )
@@ -194,12 +204,15 @@ export function Finish({ batch, product, onClose, onDone }) {
   const loss = theo ? (1 - (Number(qty) || 0) / theo) * 100 : null
   const [lot, setLot] = useState('')
   const [printAfter, setPrintAfter] = useState(true)
+  const [busy, setBusy] = useState(false)
   async function save(e) {
     e.preventDefault()
+    if (busy) return
+    setBusy(true)
     try {
       await q(db.rpc('complete_production', { p_batch_id: batch.id, p_actual_qty: qty, p_lot_no: lot || null }))
       toast(t('b_done')); onDone(printAfter)
-    } catch (err) { toast(errText(err), 'error') }
+    } catch (err) { toast(errText(err), 'error'); setBusy(false) }
   }
   return (
     <Modal title={`${t('finish')} · B${batch.no} ${t.pick(product)}`} onClose={onClose}>
@@ -214,7 +227,7 @@ export function Finish({ batch, product, onClose, onDone }) {
         <label className="check-inline"><input type="checkbox" checked={printAfter} onChange={e => setPrintAfter(e.target.checked)} />{t('printAfterFinish')}</label>
         <div className="modal-foot"><span className="grow" />
           <button type="button" className="btn" onClick={onClose}>{t('cancel')}</button>
-          <button className="btn btn-primary">{t('finish')}</button></div>
+          <button className="btn btn-primary" disabled={busy}>{t('finish')}</button></div>
       </form>
     </Modal>
   )

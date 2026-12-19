@@ -9,7 +9,7 @@ export default function QrScanner({ onResult, onClose }) {
   const video = useRef(null)
   const [err, setErr] = useState('')
   useEffect(() => {
-    let stream, raf, done = false, jsQR
+    let stream, raf, done = false, jsQR, lastScan = 0
     const canvas = document.createElement('canvas')
     const g = canvas.getContext('2d', { willReadFrequently: true })
     async function start() {
@@ -21,22 +21,32 @@ export default function QrScanner({ onResult, onClose }) {
         v.srcObject = stream
         v.setAttribute('playsinline', 'true')
         await v.play()
-        tick()
+        raf = requestAnimationFrame(tick)
       } catch (e) {
         if (done || e?.name === 'AbortError') return   // closed meanwhile (or React re-ran the effect)
         setErr(e?.name === 'NotAllowedError' ? t('scanNoCamera') : (e?.message || String(e)))
       }
     }
-    function tick() {
+    function tick(ts) {
       if (done) return
-      const v = video.current
-      if (v && v.readyState >= 2 && v.videoWidth) {
-        // decode a centred square, scaled down: fast enough on phones
-        const side = Math.min(v.videoWidth, v.videoHeight), s = Math.min(640, side)
-        canvas.width = canvas.height = s
-        g.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, s, s)
-        const code = jsQR(g.getImageData(0, 0, s, s).data, s, s, { inversionAttempts: 'dontInvert' })
-        if (code?.data) { done = true; navigator.vibrate?.(40); onResult(code.data); return }
+      // ~8 fps is plenty for QR decoding and avoids heating the phone at 60 fps
+      if (!lastScan || ts - lastScan >= 120) {
+        const v = video.current
+        if (v && v.readyState >= 2 && v.videoWidth) {
+          lastScan = ts
+          // decode a centred square, scaled down: fast enough on phones
+          const side = Math.min(v.videoWidth, v.videoHeight), s = Math.min(640, side)
+          if (canvas.width !== s || canvas.height !== s) { canvas.width = canvas.height = s }
+          g.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, s, s)
+          const code = jsQR(g.getImageData(0, 0, s, s).data, s, s, { inversionAttempts: 'dontInvert' })
+          if (code?.data) {
+            done = true
+            stream?.getTracks().forEach(tr => tr.stop())
+            navigator.vibrate?.(40)
+            onResult(code.data)
+            return
+          }
+        }
       }
       raf = requestAnimationFrame(tick)
     }

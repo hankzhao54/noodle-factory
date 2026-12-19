@@ -131,18 +131,21 @@ export function OrderDetail({ order, customer, products, onClose, onDone, readOn
     } catch (e) { toast(errText(e), 'error'); setBusy(false) }
   }
   const markReady = async () => {
+    setBusy(true)
     try { await q(db.rpc('set_order_packed', { p_order: order.id, p_packed: true })); toast(t('o_ready')); onDone() }
-    catch (e) { toast(errText(e), 'error') }
+    catch (e) { toast(errText(e), 'error'); setBusy(false) }
   }
   const toggleSample = async () => {
+    setBusy(true)
     try { await q(db.rpc('set_order_sample', { p_order: order.id, p_sample: !order.is_sample })); toast(order.is_sample ? t('sampleOff') : t('sampleOn')); onDone() }
-    catch (e) { toast(errText(e), 'error') }
+    catch (e) { toast(errText(e), 'error'); setBusy(false) }
   }
   const setStatus = async status => {
+    setBusy(true)
     try {
       await q(db.from('orders').update({ status }).eq('id', order.id))
       toast(t('o_' + status)); onDone()
-    } catch (e) { toast(errText(e), 'error') }
+    } catch (e) { toast(errText(e), 'error'); setBusy(false) }
   }
   return (
     <Modal title={`#${order.no} · ${customer?.name || ''}${order.store ? ` · ${order.store.name}` : ''}`} onClose={onClose}>
@@ -222,12 +225,12 @@ export function OrderDetail({ order, customer, products, onClose, onDone, readOn
         <div className="modal-foot">
           {['submitted', 'confirmed', 'ready'].includes(order.status) &&
             (askCancel
-              ? <button className="btn btn-danger" onClick={() => setStatus('cancelled')}>{t('cancelOrderConfirm')}</button>
-              : <button className="btn btn-danger-quiet" onClick={() => setAskCancel(true)}>{t('cancelOrder')}</button>)}
-          {order.status !== 'cancelled' && <button className="btn btn-quiet" title={t('sampleHint')} onClick={toggleSample}>{order.is_sample ? t('sampleUnmark') : `🎁 ${t('sampleMark')}`}</button>}
+              ? <button className="btn btn-danger" disabled={busy} onClick={() => setStatus('cancelled')}>{t('cancelOrderConfirm')}</button>
+              : <button className="btn btn-danger-quiet" disabled={busy} onClick={() => setAskCancel(true)}>{t('cancelOrder')}</button>)}
+          {order.status !== 'cancelled' && <button className="btn btn-quiet" disabled={busy} title={t('sampleHint')} onClick={toggleSample}>{order.is_sample ? t('sampleUnmark') : `🎁 ${t('sampleMark')}`}</button>}
           <span className="grow" />
-          {order.status === 'submitted' && <button className="btn btn-primary" onClick={() => setStatus('confirmed')}>{t('confirm')}</button>}
-          {order.status === 'confirmed' && <button className="btn btn-primary" onClick={markReady}>{t('markReady')}</button>}
+          {order.status === 'submitted' && <button className="btn btn-primary" disabled={busy} onClick={() => setStatus('confirmed')}>{t('confirm')}</button>}
+          {order.status === 'confirmed' && <button className="btn btn-primary" disabled={busy} onClick={markReady}>{t('markReady')}</button>}
         </div>
       )}
     </Modal>
@@ -243,19 +246,21 @@ function NewOrder({ customers, products, stores, onClose, onDone }) {
   const [date, setDate] = useState(todayISO(1))
   const [notes, setNotes] = useState('')
   const [qty, setQty] = useState({})
+  const [busy, setBusy] = useState(false)
   const { data: prices } = useData(() => customerId
     ? q(db.rpc('prices_for_customer', { p_customer: customerId })) : Promise.resolve([]), [customerId])
   const items = products.filter(p => p.active).map(p => ({
     ...p, price: prices?.find(x => x.product_id === p.id)?.price ?? p.base_price,
   }))
   async function save() {
+    setBusy(true)
     try {
       await q(db.rpc('place_order', {
         p_delivery_date: date, p_notes: notes || null, p_customer_id: customerId, p_location_id: storeId || null,
         p_lines: Object.entries(qty).map(([product_id, q]) => ({ product_id, qty: q })),
       }))
       toast(t('saved')); onDone()
-    } catch (e) { toast(errText(e), 'error') }
+    } catch (e) { toast(errText(e), 'error'); setBusy(false) }
   }
   return (
     <Modal wide title={t('newOrder')} onClose={onClose}>
@@ -279,7 +284,7 @@ function NewOrder({ customers, products, stores, onClose, onDone }) {
         <b>{t('total')}: {fmtFt(cartTotal(items, qty), t.lang)}</b>
         <span className="grow" />
         <button className="btn" onClick={onClose}>{t('cancel')}</button>
-        <button className="btn btn-primary" disabled={!customerId || (myStores.length > 0 && !storeId) || !Object.keys(qty).length} onClick={save}>{t('placeOrder')}</button>
+        <button className="btn btn-primary" disabled={busy || !customerId || (myStores.length > 0 && !storeId) || !Object.keys(qty).length} onClick={save}>{t('placeOrder')}</button>
       </div>
     </Modal>
   )

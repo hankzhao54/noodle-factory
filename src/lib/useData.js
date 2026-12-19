@@ -1,20 +1,32 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 
 // tiny data hook: const { data, loading, error, reload } = useData(() => q(db.from('x').select()), [deps])
 export function useData(fn, deps = []) {
   const [state, setState] = useState({ data: null, loading: true, error: null })
-  const run = useCallback(async (live = () => true) => {
+  const reqId = useRef(0)
+  const mounted = useRef(true)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+
+  const run = useCallback(async () => {
+    const id = ++reqId.current
     setState(s => ({ ...s, loading: true }))
-    try { const data = await fn(); if (live()) setState({ data, loading: false, error: null }) }
-    catch (error) { if (live()) setState({ data: null, loading: false, error }) }
+    try {
+      const data = await fn()
+      if (mounted.current && reqId.current === id) setState({ data, loading: false, error: null })
+    } catch (error) {
+      if (mounted.current && reqId.current === id) setState({ data: null, loading: false, error })
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
+
   useEffect(() => {
-    // ignore stale results: a request started for old deps must not overwrite
-    // newer data, and nothing should setState after unmount
-    let ignore = false
-    run(() => !ignore)
-    return () => { ignore = true }
+    run()
+    return () => { reqId.current++ }
   }, [run])
+
   return { ...state, reload: run }
 }

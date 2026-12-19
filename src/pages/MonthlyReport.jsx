@@ -8,11 +8,16 @@ import { deliverPdf } from '../lib/labelOutput'
 import { hasPacking, packTextHu } from '../lib/packing'
 
 // Month-end report: what went out, what was made, what it cost, what is left. Admins only.
-const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7) }
+const lastMonth = () => {
+  const d = new Date()
+  const prev = new Date(d.getFullYear(), d.getMonth() - 1, 1)
+  return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`
+}
 const num = v => Number(v || 0)
 
 export default function MonthlyReport() {
   const t = useT()
+  const toast = useToast()
   // after the 5th the current month is the useful one; before that, the month that just ended
   const [month, setMonth] = useState(() => new Date().getDate() <= 5 ? lastMonth() : todayISO().slice(0, 7))
   const { data: r, error } = useData(() => q(db.rpc('monthly_report', { p_month: month + '-01' })), [month])
@@ -36,7 +41,7 @@ export default function MonthlyReport() {
       if (m) await q(db.from('invoice_marks').delete().eq('id', m.id))
       else await q(db.from('invoice_marks').insert({ customer_id: s.customer_id, location_id: s.location_id || null, month: month + '-01' }))
       await marks.reload()
-    } catch (e) { alert(errText(e)) }
+    } catch (e) { toast(errText(e), 'error') }
     setMarkBusy(null)
   }
   const latestInv = {}, invCount = {}, official = {}
@@ -117,7 +122,7 @@ export default function MonthlyReport() {
         <label className="inline-field">{t('reportMonth')}
           <input type="month" value={month} max={todayISO().slice(0, 7)} onChange={e => e.target.value && setMonth(e.target.value)} /></label>
         {r && <button className="btn" disabled={!closed} title={closed ? '' : t('invAfterMonth')} onClick={printReport}>{t('print')}</button>}
-        {r && <button className="btn" disabled={!closed} title={closed ? '' : t('invAfterMonth')} onClick={() => excel().catch(e => alert(e.message))}>⬇ Excel</button>}
+        {r && <button className="btn" disabled={!closed} title={closed ? '' : t('invAfterMonth')} onClick={() => excel().catch(e => toast(errText(e), 'error'))}>⬇ Excel</button>}
       </PageHead>
       <ErrorBox error={error} />
       {!r ? !error && <Loading /> : (<>
@@ -156,13 +161,13 @@ export default function MonthlyReport() {
                   const x = latestInv[invKey(s.customer_id, s.location_id)]
                   const o = official[invKey(s.customer_id, s.location_id)]
                   if (o) return <span className="inv-done no-print">
-                    <button className="btn-link" title={t('szTitle')} onClick={() => o.file_path ? openInvoice(o).catch(e => alert(e.message)) : setInvFor(s)}>🧾 {o.number}</button>
+                    <button className="btn-link" title={t('szTitle')} onClick={() => o.file_path ? openInvoice(o).catch(e => toast(errText(e), 'error')) : setInvFor(s)}>🧾 {o.number}</button>
                     <span className="muted small"> · {fmtDate(o.issue_date, t.lang)}</span>
                   </span>
                   if (!x && !o && !szOn.data) return null
                   if (!x) return <> <button className="btn btn-sm no-print" onClick={() => setInvFor(s)}>🧾 {t('invoiceBtn')}</button></>
                   return <span className="inv-done no-print"> 
-                    <button className="btn-link" title={t('invOpen')} onClick={() => openInvoice(x).catch(e => alert(e.message))}>✓ {x.number}</button>
+                    <button className="btn-link" title={t('invOpen')} onClick={() => openInvoice(x).catch(e => toast(errText(e), 'error'))}>✓ {x.number}</button>
                     <span className="muted small"> · {fmtDate(x.issue_date, t.lang)}</span>
                     {szOn.data && <button className="btn-link small" onClick={() => setInvFor(s)}>{t('invRedo')}</button>}
                   </span>

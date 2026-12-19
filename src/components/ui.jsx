@@ -21,11 +21,10 @@ export function ToastProvider({ children }) {
   )
 }
 
-// turn Postgres / Supabase errors into readable text
-export function errText(e) {
+// turn Postgres / Supabase errors into readable text (pure; does not log)
+export function formatErr(e) {
   if (!e) return ''
   const m = e.message || String(e)
-  logError(m, e.code ? { code: e.code, details: e.details || undefined, hint: e.hint || undefined } : undefined)
   if (/row-level security/i.test(m)) return 'No permission for this action.'
   if (/store required/i.test(m)) return translate(localStorage.getItem('nf-lang') || 'hu', 'pickStore')
   if (/store not available/i.test(m)) return translate(localStorage.getItem('nf-lang') || 'hu', 'storeNotAvailable')
@@ -35,16 +34,25 @@ export function errText(e) {
   return m
 }
 
+export function errText(e) {
+  if (!e) return ''
+  const m = e.message || String(e)
+  logError(m, e.code ? { code: e.code, details: e.details || undefined, hint: e.hint || undefined } : undefined)
+  return formatErr(e)
+}
+
 /* ---------- modal ---------- */
 export function Modal({ title, onClose, children, wide, footer }) {
   const t = useT()
   const ref = useRef()
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   useEffect(() => {
-    const onKey = e => e.key === 'Escape' && onClose()
+    const onKey = e => e.key === 'Escape' && onCloseRef.current?.()
     document.addEventListener('keydown', onKey)
     ref.current?.querySelector('input,select,textarea,button')?.focus()
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [])
   // rendered straight into <body>: on iPhone a fixed dialog inside the scrolled page (wide tables,
   // sticky top bar) could show up blank or off-screen
   return createPortal(
@@ -82,8 +90,13 @@ export function Loading() {
 }
 
 export function ErrorBox({ error }) {
+  useEffect(() => {
+    if (!error) return
+    const m = error.message || String(error)
+    logError(m, error.code ? { code: error.code, details: error.details || undefined, hint: error.hint || undefined } : undefined)
+  }, [error])
   if (!error) return null
-  return <div className="error-box">{errText(error)}</div>
+  return <div className="error-box">{formatErr(error)}</div>
 }
 
 export function Status({ value, prefix }) {

@@ -100,7 +100,7 @@ Deno.serve(async req => {
     }
 
     const orders: any[] = await rest(`orders?select=no,delivery_date,order_lines(qty,delivered_qty,unit_price,vacuum_fee,portion_fee,product:products(name_hu,unit,sort))` +
-      `&customer_id=eq.${cust.id}&status=eq.delivered&delivery_date=gte.${from}&delivery_date=lte.${to}` +
+      `&customer_id=eq.${cust.id}&status=eq.delivered&is_sample=eq.false&delivery_date=gte.${from}&delivery_date=lte.${to}` +
       `&location_id=${loc ? 'eq.' + loc : 'is.null'}&order=delivery_date`)
     // same grouping as the díjbekérő: per product and price
     const groups: Record<string, Line & { sort: number }> = {}

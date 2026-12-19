@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { db, q, todayISO } from '../lib/supabase'
 import { useData } from '../lib/useData'
@@ -13,35 +12,39 @@ import { ExpiryTag } from './Inventory'
 export default function Dashboard() {
   const t = useT()
   const { profile, isAdmin } = useAuth()
+  const today = todayISO()
   const tomorrow = todayISO(1)
-  const [ahead, setAhead] = useState(LOOKAHEAD_DEFAULT)
-  const until = todayISO(ahead)
   const { data, error } = useData(async () => {
-    const [newOrders, tomorrowOrders, runs, low, batches, pos, pending,
-           products, recipe, mstock, pstock, demand, lots, suppliers, warn] = await Promise.all([
+    const defaultUntil = todayISO(LOOKAHEAD_DEFAULT)
+    const [newOrders, tomorrowOrders, runs, batches, pos, pending,
+           products, recipe, mstock, pstock, initialDemand, lots, suppliers, cfgRows, changeReqs] = await Promise.all([
       q(db.from('orders').select('id').eq('status', 'submitted')),
       q(db.from('orders').select('id').eq('delivery_date', tomorrow).neq('status', 'cancelled')),
-      q(db.from('deliveries').select('id,status').eq('delivery_date', todayISO())),
-      q(db.from('material_stock').select('*').eq('below_min', true)),
+      q(db.from('deliveries').select('id,status').eq('delivery_date', today)),
       q(db.from('production_batches').select('id,product_id,batches,status').eq('status', 'planned')),
       q(db.from('purchase_orders').select('id').eq('status', 'ordered')),
       isAdmin ? q(db.rpc('list_users')).then(u => u.filter(x => x.role === 'pending')) : Promise.resolve([]),
       q(db.from('products').select('id,name_zh,name_en,name_hu,unit,batch_yield,loss_pct,sort').eq('active', true).order('sort')),
       q(db.from('recipe_lines').select('product_id,material_id,qty_per_batch')),
-      q(db.from('material_stock').select('id,name_zh,name_en,name_hu,unit,on_hand,track_stock')),
+      q(db.from('material_stock').select('id,name_zh,name_en,name_hu,unit,on_hand,min_stock,default_supplier_id,below_min,track_stock')),
       q(db.from('product_stock').select('id,on_hand')),
-      q(db.from('production_demand').select('*').lte('delivery_date', until)),
+      q(db.from('production_demand').select('*').lte('delivery_date', defaultUntil)),
       q(db.from('material_lots').select('*').not('expiry_date', 'is', null).order('expiry_date')),
       q(db.from('suppliers').select('id,name')),
-      q(db.from('settings').select('value').eq('key', 'lot_expiry_warn_days').maybeSingle()),
+      q(db.from('settings').select('key,value').in('key', ['lot_expiry_warn_days', 'production_lookahead_days'])),
+      q(db.from('order_change_requests').select('id').eq('status', 'pending')).catch(() => []),
     ])
-    // how many days of orders the plan looks at
-    db.from('settings').select('value').eq('key', 'production_lookahead_days').maybeSingle()
-      .then(({ data: v }) => { const n = Number(v?.value); if (n > 0 && n !== ahead) setAhead(n) })
-    const changeReqs = await q(db.from('order_change_requests').select('id').eq('status', 'pending')).catch(() => [])
+    const cfg = Object.fromEntries((cfgRows || []).map(r => [r.key, r.value]))
+    const ahead = Number(cfg.production_lookahead_days) > 0 ? Number(cfg.production_lookahead_days) : LOOKAHEAD_DEFAULT
+    const until = todayISO(ahead)
+    // only refetch demand if the configured lookahead differs from the default (never re-run all 15 queries)
+    const demand = until === defaultUntil
+      ? initialDemand
+      : await q(db.from('production_demand').select('*').lte('delivery_date', until))
+    const low = mstock.filter(m => m.below_min)
     return { changeReqs, newOrders, tomorrowOrders, runs, low, batches, pos, pending, products, recipe, mstock, pstock, demand, lots, suppliers,
-             warnDays: Number(warn?.value) || 14 }
-  }, [isAdmin, tomorrow, until])
+             until, warnDays: Number(cfg.lot_expiry_warn_days) || 14 }
+  }, [isAdmin, today, tomorrow])
 
   if (error) return <div className="page"><ErrorBox error={error} /></div>
   if (!data) return <div className="page"><Loading /></div>
@@ -98,7 +101,7 @@ export default function Dashboard() {
       {plan.length > 0 && (
         <section className="panel dash-panel">
           <div className="panel-head">
-            <h2>{t('planTomorrow', { date: fmtDate(until, t.lang) })}</h2>
+            <h2>{t('planTomorrow', { date: fmtDate(data.until, t.lang) })}</h2>
             <Link className="btn btn-sm" to="/production">{t('nav_production')} →</Link>
           </div>
           <div className="table-wrap"><table className="table">

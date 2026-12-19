@@ -1,5 +1,3 @@
-import { jsPDF } from 'jspdf'
-
 // Ways to get finished label canvases to the Brother printer.
 //   phone / tablet: PNG images via the share sheet → AirPrint (what works on iPhone)
 //   computer: one PDF with pages exactly the label size, opened in a new tab
@@ -19,7 +17,8 @@ export async function shareCanvases(canvases, baseName) {
   })
 }
 
-export function pdfFromCanvases(canvases, w, h) {
+export async function pdfFromCanvases(canvases, w, h) {
+  const { jsPDF } = await import('jspdf')
   const orient = w > h ? 'landscape' : 'portrait'
   const pdf = new jsPDF({ unit: 'mm', format: [w, h], orientation: orient, compress: true })
   canvases.forEach((c, i) => {
