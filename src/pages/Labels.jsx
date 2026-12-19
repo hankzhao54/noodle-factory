@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { Tag, QrCode, Plus, Check, Package } from 'lucide-react'
 import QrScanner, { lotFromScan } from '../components/QrScanner'
 import { db, q, todayISO } from '../lib/supabase'
 import { useData } from '../lib/useData'
@@ -58,9 +59,9 @@ export default function Labels() {
 
   return (
     <div className="page">
-      <PageHead title={`🏷 ${t('nav_labels')}`}>
-        <button className="btn" onClick={() => setScanning(true)}>📷 {t('scan')}</button>
-        <button className="btn btn-primary" onClick={() => setQuick(true)}>＋ {t('quickBatch')}</button>
+      <PageHead title={<><Tag size={22} strokeWidth={2} />{t('nav_labels')}</>}>
+        <button className="btn" onClick={() => setScanning(true)}><QrCode size={17} strokeWidth={2} />{t('scan')}</button>
+        <button className="btn btn-primary" onClick={() => setQuick(true)}><Plus size={17} strokeWidth={2.2} />{t('quickBatch')}</button>
       </PageHead>
       {scanMsg && <p className="note-box short-box">{scanMsg}</p>}
       {lotOnly && <p className="note-box">📷 {t('scanShowing', { lot: lotOnly })} <button className="btn-link" onClick={() => setLotOnly('')}>{t('showAll')}</button></p>}
@@ -75,7 +76,7 @@ export default function Labels() {
                 <span className="muted">{fmtNum(b.batches, t.lang)} × · ≈ {fmtNum(Math.round(b.batches * expYield(p) * 10) / 10, t.lang)} {p?.unit || 'kg'}</span>
               </div>
               <div className="muted small">{fmtDate(b.planned_date, t.lang)}</div>
-              <button className="btn btn-primary btn-big" onClick={() => setFinishing(b)}>✓ {t('finishAndLabel')}</button>
+              <button className="btn btn-primary btn-big" onClick={() => setFinishing(b)}><Check size={18} strokeWidth={2.2} />{t('finishAndLabel')}</button>
             </div>
           )
         })}</div>
@@ -109,8 +110,8 @@ export default function Labels() {
                 {last && <span className="muted small"> {fmtDT(last.printed_at)}{last.printed_by_name ? ` · ${last.printed_by_name}` : ''}</span>}
               </div>}
               <div className="label-card-actions">
-                <button className="btn" disabled={expired} onClick={() => setPrintFor({ id: b.id, pack: false })}>🏷 {t('boxLabel')}</button>
-                <button className="btn btn-primary" disabled={expired} onClick={() => setPrintFor({ id: b.id, pack: true })}>📦 {t('packLabel')}</button>
+                <button className="btn" disabled={expired} onClick={() => setPrintFor({ id: b.id, pack: false })}><Tag size={17} strokeWidth={2} />{t('boxLabel')}</button>
+                <button className="btn btn-primary" disabled={expired} onClick={() => setPrintFor({ id: b.id, pack: true })}><Package size={17} strokeWidth={2} />{t('packLabel')}</button>
               </div>
             </div>
           )

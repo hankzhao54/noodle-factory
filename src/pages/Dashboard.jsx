@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { ArrowRight, BarChart3, CheckCircle2, User } from 'lucide-react'
 import { db, q, todayISO } from '../lib/supabase'
 import { useData } from '../lib/useData'
 import { useT, fmtNum, fmtDate, fmtDayShort } from '../lib/i18n'
@@ -57,12 +58,12 @@ export default function Dashboard() {
     { n: data.pending.length, label: t('pendingAccounts'), to: '/users', urgent: true },
     { n: openRuns, label: t('todayDeliveries'), to: '/deliveries' },
     // first days of the month: last month's report is ready
-    ...(isAdmin && new Date().getDate() <= 5 ? [{ n: '📊', label: t('lastMonthReport'), to: '/monthly-report' }] : []),
+    ...(isAdmin && new Date().getDate() <= 5 ? [{ n: <BarChart3 size={28} strokeWidth={2} />, label: t('lastMonthReport'), to: '/monthly-report', iconOnly: true }] : []),
     { n: data.tomorrowOrders.length, label: t('tomorrowOrders'), to: '/orders' },
     { n: data.batches.length, label: t('openBatches'), to: '/production' },
     { n: data.pos.length, label: t('openPOs'), to: '/purchasing' },
   ]
-  const todo = rows.filter(r => typeof r.n === 'string' || r.n > 0)
+  const todo = rows.filter(r => r.iconOnly || r.n > 0)
 
   // plan for the next days: what still has to be made + materials for open and suggested batches
   const plan = buildPlan({ ...data, batches: data.batches })
@@ -81,16 +82,19 @@ export default function Dashboard() {
     <div className="page">
       <div className="hello">
         <h1>{fmtDate(new Date(), t.lang)}</h1>
-        <p className="muted">{profile?.display_name}</p>
+        {profile?.display_name && <span className="hello-who"><User size={14} strokeWidth={2} />{profile.display_name}</span>}
       </div>
       <InstallHint />
-      {allClear && <p className="all-good">{t('allGood')}</p>}
+      {allClear && <p className="all-good"><CheckCircle2 size={18} strokeWidth={2} />{t('allGood')}</p>}
       {todo.length > 0 && (
         <ul className="todo-list">
           {todo.map(r => (
             <li key={r.label} className={r.urgent ? 'urgent' : ''}>
               <Link to={r.to}>
-                <span className="todo-n">{r.n}</span>
+                <div className="todo-top">
+                  <span className="todo-n">{r.n}</span>
+                  <ArrowRight size={17} strokeWidth={2} className="todo-ico" aria-hidden="true" />
+                </div>
                 <span className="todo-label">{r.label}</span>
               </Link>
             </li>

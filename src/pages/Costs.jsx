@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Lock } from 'lucide-react'
 import { db, q, todayISO, supabase } from '../lib/supabase'
 import { useData } from '../lib/useData'
 import { useT, fmtNum, fmtFt } from '../lib/i18n'
@@ -110,7 +111,7 @@ export default function Costs() {
   const r = rep.data
   return (
     <div className="page">
-      <PageHead title={`${tr('title')} 🔒`}>
+      <PageHead title={<>{tr('title')}<Lock size={19} strokeWidth={2} className="muted" /></>}>
         <label className="inline-field">{tr('from')} <input type="date" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)} /></label>
         <label className="inline-field">{tr('to')} <input type="date" value={to} min={from} onChange={e => e.target.value && setTo(e.target.value)} /></label>
       </PageHead>

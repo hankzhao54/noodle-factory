@@ -1,5 +1,10 @@
 import { Component, useContext, useEffect, useState, lazy, Suspense } from 'react'
 import { Routes, Route, Navigate, NavLink, useLocation } from 'react-router-dom'
+import {
+  LayoutDashboard, Tag, ClipboardList, Factory, Truck, Boxes, ShoppingCart, BarChart3,
+  UtensilsCrossed, Wheat, Building2, Store, SlidersHorizontal, Bell, Coins, BadgePercent,
+  CalendarClock, FileSpreadsheet, Users as UsersIcon, History, Menu, LogOut,
+} from 'lucide-react'
 import { configured, db, q } from './lib/supabase'
 import { useData } from './lib/useData'
 import { AuthProvider, useAuth } from './lib/auth'
@@ -99,8 +104,6 @@ export default function App() {
   )
 }
 
-const Icon = ({ d }) => <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
-
 function Gate() {
   const { session, profile } = useAuth()
   const { setLang } = useLang()
@@ -141,12 +144,30 @@ function StaffShell() {
   useEffect(() => setOpen(false), [loc.pathname])
 
   const work = [
-    ['/', 'nav_dashboard'], ['/labels', 'nav_labels'], ['/orders', 'nav_orders'], ['/production', 'nav_production'],
-    ['/deliveries', 'nav_deliveries'], ['/inventory', 'nav_inventory'], ['/purchasing', 'nav_purchasing'], ['/reports', 'nav_reports'],
+    ['/', 'nav_dashboard', LayoutDashboard],
+    ['/labels', 'nav_labels', Tag],
+    ['/orders', 'nav_orders', ClipboardList],
+    ['/production', 'nav_production', Factory],
+    ['/deliveries', 'nav_deliveries', Truck],
+    ['/inventory', 'nav_inventory', Boxes],
+    ['/purchasing', 'nav_purchasing', ShoppingCart],
+    ['/reports', 'nav_reports', BarChart3],
   ]
   const setup = [
-    ['/products', 'nav_products'], ['/materials', 'nav_materials'], ['/suppliers', 'nav_suppliers'],
-    ['/customers', 'nav_customers'], ['/label-settings', 'nav_labelSettings'], ['/email-settings', 'nav_emailSettings'], ...(costViewer ? [['/costs', 'nav_costs']] : []), ...(isAdmin ? [['/price-tiers', 'nav_priceTiers'], ['/rules', 'nav_ruleSettings'], ['/monthly-report', 'nav_monthReport'], ['/users', 'nav_users'], ['/activity', 'nav_activity']] : []),
+    ['/products', 'nav_products', UtensilsCrossed],
+    ['/materials', 'nav_materials', Wheat],
+    ['/suppliers', 'nav_suppliers', Building2],
+    ['/customers', 'nav_customers', Store],
+    ['/label-settings', 'nav_labelSettings', SlidersHorizontal],
+    ['/email-settings', 'nav_emailSettings', Bell],
+    ...(costViewer ? [['/costs', 'nav_costs', Coins]] : []),
+    ...(isAdmin ? [
+      ['/price-tiers', 'nav_priceTiers', BadgePercent],
+      ['/rules', 'nav_ruleSettings', CalendarClock],
+      ['/monthly-report', 'nav_monthReport', FileSpreadsheet],
+      ['/users', 'nav_users', UsersIcon],
+      ['/activity', 'nav_activity', History],
+    ] : []),
   ]
   return (
     <div className={`shell ${open ? 'nav-open' : ''}`}>
@@ -157,29 +178,46 @@ function StaffShell() {
         </div>
         <nav aria-label="Main">
           <p className="nav-group">{t('nav_group_work')}</p>
-          {work.map(([to, k]) => <NavLink key={to} to={to} end={to === '/'}>{t(k)}</NavLink>)}
+          {work.map(([to, k, NavIcon]) => (
+            <NavLink key={to} to={to} end={to === '/'}>
+              <NavIcon size={17} strokeWidth={1.85} aria-hidden="true" />
+              <span>{t(k)}</span>
+            </NavLink>
+          ))}
           <p className="nav-group">{t('nav_group_setup')}</p>
-          {setup.map(([to, k]) => <NavLink key={to} to={to}>{t(k)}</NavLink>)}
+          {setup.map(([to, k, NavIcon]) => (
+            <NavLink key={to} to={to}>
+              <NavIcon size={17} strokeWidth={1.85} aria-hidden="true" />
+              <span>{t(k)}</span>
+            </NavLink>
+          ))}
         </nav>
         <div className="side-foot">
           <LangSwitch dark />
-          <div className="who">{profile?.display_name || ''}</div>
-          <button className="btn-link on-dark" onClick={signOut}>{t('signOut')}</button>
+          <div className="side-user">
+            <div className="who">{profile?.display_name || ''}</div>
+            <button className="btn-link on-dark row-gap" onClick={signOut} title={t('signOut')}>
+              <LogOut size={14} strokeWidth={2} aria-hidden="true" />
+              <span>{t('signOut')}</span>
+            </button>
+          </div>
         </div>
       </aside>
       <div className="topbar">
-        <button className="btn-icon" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(o => !o)}>☰</button>
+        <button className="btn-icon" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+          <Menu size={20} strokeWidth={2} />
+        </button>
         <span className="topbar-title">{t('appName')}</span>
       </div>
       <div className="scrim" onClick={() => setOpen(false)} />
       <IdleLogout />
       {/* phone: app-style tab bar; "More" opens the full menu */}
       <nav className="tabbar" aria-label="Tabs">
-        <NavLink to="/" end><Icon d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /><span>{t('tab_today')}</span></NavLink>
-        <NavLink to="/orders"><Icon d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7" /><span>{t('tab_orders')}</span></NavLink>
-        <NavLink to="/labels" className="tab-main"><Icon d="M3 12V4h8l10 10-8 8zM7.5 8.5h.01" /><span>{t('tab_labels')}</span></NavLink>
-        <NavLink to="/deliveries"><Icon d="M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-.1M17 19a2 2 0 1 0 0-.1" /><span>{t('tab_deliveries')}</span></NavLink>
-        <button type="button" className={open ? 'active' : ''} onClick={() => setOpen(o => !o)}><Icon d="M4 7h16M4 12h16M4 17h16" /><span>{t('tab_more')}</span></button>
+        <NavLink to="/" end><LayoutDashboard size={22} strokeWidth={1.85} /><span>{t('tab_today')}</span></NavLink>
+        <NavLink to="/orders"><ClipboardList size={22} strokeWidth={1.85} /><span>{t('tab_orders')}</span></NavLink>
+        <NavLink to="/labels" className="tab-main"><Tag size={22} strokeWidth={2} /><span>{t('tab_labels')}</span></NavLink>
+        <NavLink to="/deliveries"><Truck size={22} strokeWidth={1.85} /><span>{t('tab_deliveries')}</span></NavLink>
+        <button type="button" className={open ? 'active' : ''} onClick={() => setOpen(o => !o)}><Menu size={22} strokeWidth={1.85} /><span>{t('tab_more')}</span></button>
       </nav>
       <main className="main">
         <Suspense fallback={<Loading />}>

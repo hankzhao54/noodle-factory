@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Download, Printer } from 'lucide-react'
 import { db, q, todayISO, supabase } from '../lib/supabase'
 import { useData } from '../lib/useData'
 import { useT, fmtNum, fmtFt, fmtDate } from '../lib/i18n'
@@ -121,8 +122,8 @@ export default function MonthlyReport() {
       <PageHead title={t('nav_monthReport')}>
         <label className="inline-field">{t('reportMonth')}
           <input type="month" value={month} max={todayISO().slice(0, 7)} onChange={e => e.target.value && setMonth(e.target.value)} /></label>
-        {r && <button className="btn" disabled={!closed} title={closed ? '' : t('invAfterMonth')} onClick={printReport}>{t('print')}</button>}
-        {r && <button className="btn" disabled={!closed} title={closed ? '' : t('invAfterMonth')} onClick={() => excel().catch(e => toast(errText(e), 'error'))}>⬇ Excel</button>}
+        {r && <button className="btn" disabled={!closed} title={closed ? '' : t('invAfterMonth')} onClick={printReport}><Printer size={16} strokeWidth={2} />{t('print')}</button>}
+        {r && <button className="btn" disabled={!closed} title={closed ? '' : t('invAfterMonth')} onClick={() => excel().catch(e => toast(errText(e), 'error'))}><Download size={16} strokeWidth={2} />Excel</button>}
       </PageHead>
       <ErrorBox error={error} />
       {!r ? !error && <Loading /> : (<>

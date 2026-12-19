@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Truck, Plus } from 'lucide-react'
 import { supabase, db, q, todayISO } from '../lib/supabase'
 import { useData } from '../lib/useData'
 import { useT, fmtNum, fmtDate, fmtFt, translate, pickName } from '../lib/i18n'
@@ -136,12 +137,14 @@ export default function Deliveries() {
 
   return (
     <div className="page">
-      <PageHead title={driver ? `🚚 ${t('driverMode')}` : t('nav_deliveries')}>
+      <PageHead title={driver ? <><Truck size={22} strokeWidth={2} />{t('driverMode')}</> : t('nav_deliveries')}>
         <input type="date" value={date} onChange={e => setDate(e.target.value)} aria-label={t('date')} />
-        <button className={driver ? 'btn btn-primary' : 'btn'} onClick={() => toggleDriver(!driver)}>{driver ? t('driverExit') : `🚚 ${t('driverMode')}`}</button>
+        <button className={driver ? 'btn btn-primary' : 'btn'} onClick={() => toggleDriver(!driver)}>
+          <Truck size={16} strokeWidth={2} />{driver ? t('driverExit') : t('driverMode')}
+        </button>
         {!driver && <>
           <button className="btn" onClick={() => setModal({ kind: 'run' })}>{t('newRun')}</button>
-          <button className="btn btn-primary" onClick={() => setModal({ kind: 'new' })}>{t('newDeliveryForCustomer')}</button>
+          <button className="btn btn-primary" onClick={() => setModal({ kind: 'new' })}><Plus size={16} strokeWidth={2.2} />{t('newDeliveryForCustomer')}</button>
         </>}
       </PageHead>
       {driver ? <DriverView groups={groups} ctx={ctx} /> : <>

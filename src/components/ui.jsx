@@ -1,22 +1,30 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react'
 import { createPortal } from 'react-dom'
+import { Toaster, toast as sonnerToast } from 'sonner'
+import { X } from 'lucide-react'
 import { useT, fmtNum, translate } from '../lib/i18n'
 import { logError } from '../lib/errorLog'
 
-/* ---------- toast ---------- */
+/* ---------- toast (powered by Sonner) ---------- */
 const ToastCtx = createContext(() => {})
 export const useToast = () => useContext(ToastCtx)
 export function ToastProvider({ children }) {
-  const [msg, setMsg] = useState(null)
-  const timer = useRef()
   const show = useCallback((text, kind = 'ok') => {
-    setMsg({ text, kind }); clearTimeout(timer.current)
-    timer.current = setTimeout(() => setMsg(null), kind === 'error' ? 6000 : 2500)
+    if (!text) return
+    if (kind === 'error') sonnerToast.error(String(text), { duration: 6000 })
+    else sonnerToast.success(String(text), { duration: 2800 })
   }, [])
   return (
     <ToastCtx.Provider value={show}>
       {children}
-      {msg && <div role="status" className={`toast toast-${msg.kind}`} onClick={() => setMsg(null)}>{msg.text}</div>}
+      <Toaster
+        position="bottom-center"
+        richColors
+        closeButton
+        toastOptions={{
+          style: { fontFamily: 'var(--font)', borderRadius: '12px' },
+        }}
+      />
     </ToastCtx.Provider>
   )
 }
@@ -60,7 +68,7 @@ export function Modal({ title, onClose, children, wide, footer }) {
       <div className={`modal ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <header className="modal-head">
           <h2>{title}</h2>
-          <button className="btn-icon" onClick={onClose} aria-label={t('close')}>×</button>
+          <button className="btn-icon" onClick={onClose} aria-label={t('close')}><X size={18} strokeWidth={2} /></button>
         </header>
         <div className="modal-body">{children}</div>
         {footer && <footer className="modal-foot">{footer}</footer>}
@@ -86,7 +94,14 @@ export function Empty({ children, action }) {
 
 export function Loading() {
   const t = useT()
-  return <div className="loading">{t('loading')}</div>
+  return (
+    <div className="skeleton-wrap" role="status" aria-label={t('loading')}>
+      <div className="skeleton-bar lg" />
+      <div className="skeleton-card" />
+      <div className="skeleton-bar md" />
+      <div className="skeleton-bar sm" />
+    </div>
+  )
 }
 
 export function ErrorBox({ error }) {
