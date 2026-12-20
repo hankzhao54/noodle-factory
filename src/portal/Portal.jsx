@@ -8,7 +8,7 @@ import { LangSwitch } from '../App'
 import { Loading, ErrorBox, Empty, Status, Tabs, NumInput, Modal, Field, useToast, errText } from '../components/ui'
 import QtyPicker, { cartTotal, packOk } from '../components/QtyPicker'
 import { packFees, packText, lineFee, hasPacking } from '../lib/packing'
-import { dateProblem, nextDates, deliveryDays, dayName } from '../lib/orderRules'
+import { dateProblem, nextDates, deliveryDays, dayName, holidayOf } from '../lib/orderRules'
 import InstallHint from '../components/InstallHint'
 import { LegalLinks } from '../legal/LegalPage'
 import { usePublicInfo } from '../lib/publicInfo'
@@ -181,6 +181,7 @@ function OrderSheet({ blocked, info, pinfo, internal, catalog, me, rules: baseRu
   const needStore = stores.length > 0 && !store
   const rawProblem = dateProblem(rules, date)
   const problem = urgent ? (date < todayISO() ? 'too_late' : dateProblem(urgentRules, date)) : rawProblem
+  const holiday = holidayOf(rules, date)
   function toggleUrgent() {
     const on = !urgent
     setUrgent(on)
@@ -238,10 +239,14 @@ function OrderSheet({ blocked, info, pinfo, internal, catalog, me, rules: baseRu
         <span className="field-label">{t('deliveryDate')}</span>
         {options.length > 0 && (
           <div className="date-chips" role="radiogroup" aria-label={t('deliveryDate')}>
-            {options.map(d => (
-              <button key={d} type="button" role="radio" aria-checked={d === date}
-                className={d === date ? 'chip on' : 'chip'} onClick={() => setDate(d)}>{fmtDate(d, t.lang)}</button>
-            ))}
+            {options.map(d => {
+              const h = holidayOf(rules, d)
+              return (
+              <button key={d} type="button" role="radio" aria-checked={d === date} title={h?.name || ''}
+                className={d === date ? 'chip on' : 'chip'} onClick={() => setDate(d)}>
+                {fmtDate(d, t.lang)}{h ? ' · ✦' : ''}
+              </button>)
+            })}
           </div>
         )}
         <label className="field date-other"><span className="muted small">{t('otherDate')}</span>
@@ -252,6 +257,7 @@ function OrderSheet({ blocked, info, pinfo, internal, catalog, me, rules: baseRu
           </button>
         )}
         {urgent && <p className="urgent-note small">{t('urgentNote')}</p>}
+        {holiday && !problem && <p className="note-box small" style={{ marginTop: 4 }}>{t('holidayNotice', { name: holiday.name })}</p>}
         {problem && <p className="error-box small">{t('dp_' + problem)}{rules?.urgent && !urgent && ['no_delivery_day', 'not_your_day'].includes(problem) ? ' ' + t('urgentHint') : ''}</p>}
         {rules && <p className="muted small">{t('rulesNote', { cutoff: rules.cutoff || '–', days })}</p>}
         {(store ? store.address : me.address) && <p className="muted small">{store ? `${store.name} · ${store.address}` : me.address}</p>}

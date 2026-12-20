@@ -94,6 +94,8 @@ export default function RuleSettings() {
           <label className="field span-2"><span className="field-label">{t('rsClosed')}</span>
             <input type="text" placeholder="2026-12-24, 2026-12-25" value={v.order_closed_dates || ''} disabled={off} onChange={e => set('order_closed_dates', e.target.value)} />
             <span className="field-hint">{t('rsClosedHint')}</span></label>
+          {data.rules?.holidays?.length > 0 && <details className="span-2 closed-list"><summary className="small">{t('rsHolidayUpcoming', { n: data.rules.holidays.length })}</summary>
+            <ul className="small">{data.rules.holidays.map(x => <li key={x.date}>{fmtDate(x.date, t.lang)} · {x.name}</li>)}</ul></details>}
           {data.rules?.closed_list?.length > 0 && <details className="span-2 closed-list"><summary className="small">{t('rsClosedUpcoming', { n: data.rules.closed_list.length })}</summary>
             <ul className="small">{data.rules.closed_list.map(x => <li key={x.date}>{fmtDate(x.date, t.lang)} · {x.name || t('rsManual')}</li>)}</ul></details>}
           <p className="muted small span-2">{t('rsPreview')}: {preview.map(d => fmtDate(d, t.lang)).join(' · ') || '–'}</p>

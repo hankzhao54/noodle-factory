@@ -15,7 +15,7 @@ export default function Orders() {
   const [detail, setDetail] = useState(null)
   const [creating, setCreating] = useState(false)
   const { data, loading, error, reload } = useData(async () => {
-    const [orders, customers, products, stores] = await Promise.all([
+    const [orders, customers, products, stores, rules] = await Promise.all([
       // newest orders first; the delivery-date filter is optional
       q((from ? db.from('orders').select('*, order_lines(*), store:customer_locations(name,address)').gte('delivery_date', from)
               : db.from('orders').select('*, order_lines(*), store:customer_locations(name,address)'))
@@ -23,12 +23,14 @@ export default function Orders() {
       q(db.from('customers').select('id,name,type').order('name')),
       q(db.from('products').select('id,name_zh,name_en,name_hu,unit,base_price,min_order_qty,pack_size_g,active,sort,image_path').order('sort')),
       q(db.from('customer_locations').select('id,customer_id,name').eq('active', true).order('sort').order('name')),
+      q(db.rpc('order_rules')).catch(() => null),
     ])
     // who placed each order (name, or e-mail when no name is set)
     const ids = [...new Set(orders.map(o => o.created_by).filter(Boolean))]
     const names = ids.length ? (await q(db.rpc('staff_user_names', { p_ids: ids }))) || {} : {}
     const requests = await q(db.from('order_change_requests').select('*').eq('status', 'pending'))
-    return { orders, customers, products, stores, names, requests }
+    const holidays = Object.fromEntries((rules?.holidays || []).map(h => [h.date, h.name]))
+    return { orders, customers, products, stores, names, requests, holidays }
   }, [from])
 
   if (loading && !data) return <div className="page"><Loading /></div>
@@ -58,7 +60,8 @@ export default function Orders() {
             <tr key={o.id} className="clickable" onClick={() => setDetail(o)}>
               <td className="mono-num c-no">#{o.no}</td>
               <td className="nowrap muted small c-created">{new Date(o.created_at).toLocaleString(t.lang === 'hu' ? 'hu-HU' : t.lang === 'zh' ? 'zh-CN' : 'en-GB', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
-              <td className="nowrap c-date">{fmtDate(o.delivery_date, t.lang)}</td>
+              <td className="nowrap c-date">{fmtDate(o.delivery_date, t.lang)}
+                {data.holidays[o.delivery_date] && <div><span className="tag tag-wholesale" style={{ marginLeft: 0 }}>✦ {data.holidays[o.delivery_date]}</span></div>}</td>
               <td className="c-cust"><b>{cust(o.customer_id).name}</b> {cust(o.customer_id).type === 'internal' && <span className="tag tag-internal">{t('internal')}</span>}
                 {o.urgent && <span className="tag tag-urgent">🚨 {t('urgent')}</span>}
                 {o.is_sample && <span className="tag tag-sample">🎁 {t('sampleTag')}</span>}
@@ -75,15 +78,15 @@ export default function Orders() {
           ))}</tbody>
         </table></div>
       )}
-      {detail && <OrderDetail order={detail} customer={cust(detail.customer_id)} products={data.products} orderedBy={data.names[detail.created_by]} request={data.requests.find(r => r.order_id === detail.id)}
+      {detail && <OrderDetail order={detail} customer={cust(detail.customer_id)} products={data.products} orderedBy={data.names[detail.created_by]} holidayName={data.holidays[detail.delivery_date]} request={data.requests.find(r => r.order_id === detail.id)}
         onClose={() => setDetail(null)} onDone={() => { setDetail(null); reload() }} />}
-      {creating && <NewOrder customers={data.customers} products={data.products} stores={data.stores}
+      {creating && <NewOrder customers={data.customers} products={data.products} stores={data.stores} holidays={data.holidays}
         onClose={() => setCreating(false)} onDone={() => { setCreating(false); reload() }} />}
     </div>
   )
 }
 
-export function OrderDetail({ order, customer, products, onClose, onDone, readOnly, orderedBy, request }) {
+export function OrderDetail({ order, customer, products, onClose, onDone, readOnly, orderedBy, holidayName, request }) {
   const t = useT()
   const toast = useToast()
   const prod = id => products.find(p => p.id === id) || {}
@@ -166,6 +169,7 @@ export function OrderDetail({ order, customer, products, onClose, onDone, readOn
         {order.urgent && <span className="tag tag-urgent">🚨 {t('urgent')}</span>}
         {order.is_sample && <span className="tag tag-sample">🎁 {t('sampleTag')}</span>}
         <span>{t('deliveryDate')}: <b>{fmtDate(order.delivery_date, t.lang)}</b></span>
+        {holidayName && <span className="tag tag-wholesale">✦ {t('holidayWarn', { name: holidayName })}</span>}
         {orderedBy && <span className="muted">{t('orderedBy')}: {orderedBy}</span>}
         {order.packed_at && <span className="tag tag-packed">✓ {t('o_ready')} · {new Date(order.packed_at).toLocaleString(t.lang === 'hu' ? 'hu-HU' : t.lang === 'zh' ? 'zh-CN' : 'en-GB', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}{order.packed_by_name ? ` · ${order.packed_by_name}` : ''}</span>}
         {order.store?.address && <span className="muted">{order.store.address}</span>}
@@ -249,7 +253,7 @@ export function OrderDetail({ order, customer, products, onClose, onDone, readOn
   )
 }
 
-function NewOrder({ customers, products, stores, onClose, onDone }) {
+function NewOrder({ customers, products, stores, holidays = {}, onClose, onDone }) {
   const t = useT()
   const toast = useToast()
   const [customerId, setCustomerId] = useState('')
@@ -288,7 +292,7 @@ function NewOrder({ customers, products, stores, onClose, onDone }) {
             <option value="">–</option>
             {myStores.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select></Field>}
-        <Field label={t('deliveryDate')}><input type="date" min={todayISO()} value={date} onChange={e => setDate(e.target.value)} /></Field>
+        <Field label={t('deliveryDate')} hint={holidays[date] ? `✦ ${t('holidayWarn', { name: holidays[date] })}` : ''}><input type="date" min={todayISO()} value={date} onChange={e => setDate(e.target.value)} /></Field>
         <Field label={t('notes')} span={2}><input value={notes} onChange={e => setNotes(e.target.value)} /></Field>
       </div>
       {customerId && <QtyPicker items={items} qty={qty} setQty={setQty} />}

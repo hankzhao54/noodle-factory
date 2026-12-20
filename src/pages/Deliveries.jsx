@@ -33,7 +33,7 @@ export default function Deliveries() {
   // company details for the notes: load them now, not when printing starts (they would arrive too late)
   const info = usePublicInfo()
   const { data, loading, error, reload } = useData(async () => {
-    const [runs, orders, customers, products, stock, pinfo, earlier, later] = await Promise.all([
+    const [runs, orders, customers, products, stock, pinfo, earlier, later, rules] = await Promise.all([
       q(db.from('deliveries').select('*').eq('delivery_date', date).order('created_at')),
       q(db.from('orders').select('*, order_lines(*), store:customer_locations(name,address,contact_person,phone,notes)').eq('delivery_date', date).neq('status', 'cancelled').order('created_at')),
       q(db.from('customers').select('*').order('name')),
@@ -45,8 +45,10 @@ export default function Deliveries() {
       // open orders of the next days, which can be delivered early
       q(db.from('orders').select('id,no,customer_id,delivery_date,status,urgent,store:customer_locations(name),order_lines(product_id,qty)')
         .gt('delivery_date', date).lte('delivery_date', addDaysISO(date, 14)).in('status', OPEN).order('delivery_date').order('no')),
+      q(db.rpc('order_rules')).catch(() => null),
     ])
-    return { runs, orders, customers, products, stock, pinfo: pinfo || {}, earlier, later }
+    const holiday = (rules?.holidays || []).find(h => h.date === date) || null
+    return { runs, orders, customers, products, stock, pinfo: pinfo || {}, earlier, later, holiday }
   }, [date])
 
   useEffect(() => {
@@ -147,6 +149,7 @@ export default function Deliveries() {
           <button className="btn btn-primary" onClick={() => setModal({ kind: 'new' })}><Plus size={16} strokeWidth={2.2} />{t('newDeliveryForCustomer')}</button>
         </>}
       </PageHead>
+      {data.holiday && <p className="note-box small" style={{ marginTop: 0, marginBottom: 14 }}>✦ {t('holidayWarn', { name: data.holiday.name })}</p>}
       {driver ? <DriverView groups={groups} ctx={ctx} /> : <>
 
       {data.orders.length > 0 && (

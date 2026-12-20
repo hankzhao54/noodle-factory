@@ -6,7 +6,7 @@ import { useT, fmtFt, fmtNum, fmtDate } from '../lib/i18n'
 import { Loading, ErrorBox, Empty, PageHead, useToast } from '../components/ui'
 import QtyPicker, { cartTotal, packOk } from '../components/QtyPicker'
 import { packFees } from '../lib/packing'
-import { nextDates, deliveryDays, dayName } from '../lib/orderRules'
+import { nextDates, deliveryDays, dayName, holidayOf } from '../lib/orderRules'
 import { usePublicInfo } from '../lib/publicInfo'
 
 // Admin-only preview of the customer ordering portal (read-only: never places a real order).
@@ -63,6 +63,7 @@ export default function PortalPreview() {
   const myWeekdays = store?.delivery_weekdays?.length ? store.delivery_weekdays : (me.delivery_weekdays || [])
   const rules = baseRules ? { ...baseRules, my_weekdays: myWeekdays } : null
   const options = nextDates(rules, 6)
+  const holiday = holidayOf(rules, date)
   const days = rules ? deliveryDays(rules).map(d => dayName(t.lang, d)).join(', ') : ''
 
   const fees = packFees(info)
@@ -135,12 +136,15 @@ export default function PortalPreview() {
               <span className="field-label">{t('deliveryDate')}</span>
               {options.length > 0 && (
                 <div className="date-chips">
-                  {options.map(d => (
-                    <button key={d} type="button" className={d === date ? 'chip on' : 'chip'}
-                      onClick={() => setDate(d)}>{fmtDate(d, t.lang)}</button>
-                  ))}
+                  {options.map(d => {
+                    const h = holidayOf(rules, d)
+                    return (
+                    <button key={d} type="button" title={h?.name || ''} className={d === date ? 'chip on' : 'chip'}
+                      onClick={() => setDate(d)}>{fmtDate(d, t.lang)}{h ? ' · ✦' : ''}</button>)
+                  })}
                 </div>
               )}
+              {holiday && <p className="note-box small" style={{ marginTop: 4 }}>{t('holidayNotice', { name: holiday.name })}</p>}
               {rules && <p className="muted small">{t('rulesNote', { cutoff: rules.cutoff || '–', days })}</p>}
             </div>
 

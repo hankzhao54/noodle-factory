@@ -23,6 +23,12 @@ export function dateProblem(rules, iso) {
   return ''
 }
 
+// returns { date, name } when iso is a Hungarian public holiday / bridge day (non-blocking notice only)
+export function holidayOf(rules, iso) {
+  if (!rules?.holidays || !iso) return null
+  return rules.holidays.find(h => h.date === iso) || null
+}
+
 // the next n allowed delivery dates starting at the earliest one
 export function nextDates(rules, n = 8) {
   const out = []
