@@ -8,7 +8,7 @@ import { LangSwitch } from '../App'
 import { Loading, ErrorBox, Empty, Status, Tabs, NumInput, Modal, Field, useToast, errText } from '../components/ui'
 import QtyPicker, { cartTotal, packOk } from '../components/QtyPicker'
 import { packFees, packText, lineFee, hasPacking } from '../lib/packing'
-import { dateProblem, nextDates, deliveryDays, dayName, holidayOf } from '../lib/orderRules'
+import { dateProblem, nextDates, deliveryDays, dayName, holidayOf, minOrderDate } from '../lib/orderRules'
 import InstallHint from '../components/InstallHint'
 import { LegalLinks } from '../legal/LegalPage'
 import { usePublicInfo } from '../lib/publicInfo'
@@ -250,7 +250,7 @@ function OrderSheet({ blocked, info, pinfo, internal, catalog, me, rules: baseRu
           </div>
         )}
         <label className="field date-other"><span className="muted small">{t('otherDate')}</span>
-          <input type="date" min={urgent ? todayISO() : rules?.earliest || todayISO()} value={date} onChange={e => setDate(e.target.value)} /></label>
+          <input type="date" min={urgent ? todayISO() : minOrderDate(rules) || todayISO()} value={date} onChange={e => setDate(e.target.value)} /></label>
         {rules?.urgent && (
           <button type="button" className={urgent ? 'chip chip-urgent on' : 'chip chip-urgent'} aria-pressed={urgent} onClick={toggleUrgent}>
             🚨 {t('urgentOrder')}

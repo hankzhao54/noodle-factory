@@ -9,7 +9,7 @@ import { refreshPublicInfo } from '../lib/publicInfo'
 import { LEGAL } from '../legal/LegalPage'
 
 const COMPANY = ['company_name', 'company_address', 'company_reg_no', 'company_court', 'company_tax_no', 'company_bank', 'company_email', 'company_phone', 'company_authority', 'invoice_vat_rate', 'invoice_due_days', 'terms_version']
-const KEYS = ['order_cutoff_time', 'order_lead_days', 'order_weekdays', 'order_closed_dates', 'order_close_hu_holidays', 'order_close_bridge_days', 'order_bridge_days', 'urgent_orders', 'idle_logout_minutes', 'production_lookahead_days', 'lot_expiry_warn_days', 'szamlazz_einvoice', 'szamlazz_send_email', 'packing_vacuum_fee', 'packing_portion_fee', 'packing_bag_text', 'packing_portions_per_bag', 'packing_bag_kg', ...COMPANY]
+const KEYS = ['order_cutoff_time', 'order_lead_days', 'order_weekdays', 'order_extra_dates', 'order_closed_dates', 'order_close_hu_holidays', 'order_close_bridge_days', 'order_bridge_days', 'urgent_orders', 'idle_logout_minutes', 'production_lookahead_days', 'lot_expiry_warn_days', 'szamlazz_einvoice', 'szamlazz_send_email', 'packing_vacuum_fee', 'packing_portion_fee', 'packing_bag_text', 'packing_portions_per_bag', 'packing_bag_kg', ...COMPANY]
 
 // Ordering rules (cutoff, lead time, delivery weekdays, closed dates) and the lot expiry warning
 export default function RuleSettings() {
@@ -35,7 +35,7 @@ export default function RuleSettings() {
   const off = !isAdmin
   async function save(e) {
     e.preventDefault()
-    const clean = { ...v, order_closed_dates: parseDates(v.order_closed_dates).join(', '), order_bridge_days: parseDates(v.order_bridge_days).join(', ') }
+    const clean = { ...v, order_extra_dates: parseDates(v.order_extra_dates).join(', '), order_closed_dates: parseDates(v.order_closed_dates).join(', '), order_bridge_days: parseDates(v.order_bridge_days).join(', ') }
     try {
       const now = new Date().toISOString()
       await q(db.from('settings').upsert(KEYS.map(k => ({ key: k, value: String(clean[k] ?? ''), updated_at: now }))))
@@ -91,6 +91,9 @@ export default function RuleSettings() {
               <option value="off">{t('rsUrgentOff')}</option>
             </select>
             <span className="field-hint">{t('rsUrgentHint')}</span></label>
+          <label className="field span-2"><span className="field-label">{t('rsExtraDates')}</span>
+            <input type="text" placeholder="2026-12-23" value={v.order_extra_dates || ''} disabled={off} onChange={e => set('order_extra_dates', e.target.value)} />
+            <span className="field-hint">{t('rsExtraDatesHint')}</span></label>
           <label className="field span-2"><span className="field-label">{t('rsClosed')}</span>
             <input type="text" placeholder="2026-12-24, 2026-12-25" value={v.order_closed_dates || ''} disabled={off} onChange={e => set('order_closed_dates', e.target.value)} />
             <span className="field-hint">{t('rsClosedHint')}</span></label>

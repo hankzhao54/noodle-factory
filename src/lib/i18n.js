@@ -301,6 +301,8 @@ const D = {
   rsLeadHint: ["1 = 今天截单前下单，明天送", "1 = order before today's cutoff, delivered tomorrow", "1 = mai határidő előtt rendelve holnap szállítjuk"],
   rsWeekdays: ["工厂送货日", "Factory delivery days", "Szállítási napok"],
   rsWeekdaysHint: ["客户只能选这些天；每个客户还可以在「客户」里再限定", "Customers can only pick these days; each customer can be limited further under Customers", "Csak ezek a napok választhatók; ügyfelenként tovább szűkíthető az Ügyfeleknél"],
+  rsExtraDates: ["额外开放送货日（特殊情况）", "Extra open delivery dates (special)", "Extra szállítási napok (kivételes)"],
+  rsExtraDatesHint: ["临时加送的日期，不受固定送货日和提前天数限制（例如节前加送 2026-12-23）。格式 YYYY-MM-DD，用逗号分开", "Special dates open for ordering regardless of delivery weekdays or lead days (e.g. 2026-12-23 before Christmas). Format YYYY-MM-DD, comma-separated", "Rendkívüli nyitott szállítási napok a szokásos szállítási napoktól és határidőtől függetlenül (pl. 2026-12-23). Formátum ÉÉÉÉ-HH-NN, vesszővel elválasztva"],
   rsClosed: ["休息日（手动禁订）", "Closed dates (manual block)", "Zárva tartás (kézi tiltás)"],
   rsClosedHint: ["法定假日已放开可正常下单（仅提示）。只有这里手动填写的日期才会禁止下单，格式 YYYY-MM-DD，用逗号分开", "Public holidays now allow ordering (notice only). Only dates entered here block ordering. Format YYYY-MM-DD, comma-separated", "Az ünnepnapokon lehet rendelni (csak figyelmeztetés). Csak az ide kézzel beírt napok tiltják a rendelést. Formátum ÉÉÉÉ-HH-NN, vesszővel elválasztva"],
   rsPreview: ["现在下单可选的送货日", "Delivery dates a customer can pick right now", "Most választható szállítási napok"],

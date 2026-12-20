@@ -13,13 +13,15 @@ export const addDaysISO = (iso, n) => {
 // '' when allowed, else a reason key: too_late | no_delivery_day | not_your_day | closed
 export function dateProblem(rules, iso) {
   if (!rules || !iso) return ''
+  if (parseDates(rules.closed_dates).includes(iso)) return 'closed'
+  const today = rules.today || ''
+  if (parseDates(rules.extra_dates).includes(iso) && (!today || iso >= today)) return ''
   if (iso < rules.earliest) return 'too_late'
   const dow = isoDow(iso)
   const factory = parseDays(rules.weekdays)
   if (factory.length && !factory.includes(dow)) return 'no_delivery_day'
   const mine = Array.isArray(rules.my_weekdays) ? rules.my_weekdays.map(Number) : []
   if (mine.length && !mine.includes(dow)) return 'not_your_day'
-  if (parseDates(rules.closed_dates).includes(iso)) return 'closed'
   return ''
 }
 
@@ -29,14 +31,26 @@ export function holidayOf(rules, iso) {
   return rules.holidays.find(h => h.date === iso) || null
 }
 
-// the next n allowed delivery dates starting at the earliest one
+// the next n allowed delivery dates (regular delivery days + any upcoming extra open dates)
 export function nextDates(rules, n = 8) {
-  const out = []
-  if (!rules?.earliest) return out
-  for (let i = 0, d = rules.earliest; i < 120 && out.length < n; i++, d = addDaysISO(d, 1)) {
-    if (!dateProblem(rules, d)) out.push(d)
+  if (!rules?.earliest) return []
+  const today = rules.today || ''
+  const closed = new Set(parseDates(rules.closed_dates))
+  const extras = parseDates(rules.extra_dates).filter(d => (!today || d >= today) && !closed.has(d))
+  const set = new Set(extras)
+  for (let i = 0, d = rules.earliest; i < 120 && set.size < n + extras.length; i++, d = addDaysISO(d, 1)) {
+    if (!dateProblem(rules, d)) set.add(d)
   }
-  return out
+  return [...set].sort().slice(0, n)
+}
+
+// earliest selectable date in a date input (may be earlier than rules.earliest if an extra date is open)
+export function minOrderDate(rules) {
+  if (!rules?.earliest) return ''
+  const today = rules.today || ''
+  const closed = new Set(parseDates(rules.closed_dates))
+  const extras = parseDates(rules.extra_dates).filter(d => (!today || d >= today) && !closed.has(d)).sort()
+  return extras[0] && extras[0] < rules.earliest ? extras[0] : rules.earliest
 }
 
 // effective delivery weekdays for a customer (factory ∩ customer)

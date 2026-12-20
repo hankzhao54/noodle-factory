@@ -18,7 +18,7 @@ export default function PortalPreview() {
   const [storeId, setStoreId] = useState('')
   const [qty, setQty] = useState({})
   const [pack, setPack] = useState({})
-  const [date, setDate] = useState(todayISO(1))
+  const [date, setDate] = useState('')
   const [notes, setNotes] = useState('')
 
   const base = useData(async () => {
@@ -63,7 +63,8 @@ export default function PortalPreview() {
   const myWeekdays = store?.delivery_weekdays?.length ? store.delivery_weekdays : (me.delivery_weekdays || [])
   const rules = baseRules ? { ...baseRules, my_weekdays: myWeekdays } : null
   const options = nextDates(rules, 6)
-  const holiday = holidayOf(rules, date)
+  const pickedDate = date || options[0] || todayISO(1)
+  const holiday = holidayOf(rules, pickedDate)
   const days = rules ? deliveryDays(rules).map(d => dayName(t.lang, d)).join(', ') : ''
 
   const fees = packFees(info)
@@ -139,7 +140,7 @@ export default function PortalPreview() {
                   {options.map(d => {
                     const h = holidayOf(rules, d)
                     return (
-                    <button key={d} type="button" title={h?.name || ''} className={d === date ? 'chip on' : 'chip'}
+                    <button key={d} type="button" title={h?.name || ''} className={d === pickedDate ? 'chip on' : 'chip'}
                       onClick={() => setDate(d)}>{fmtDate(d, t.lang)}{h ? ' · ✦' : ''}</button>)
                   })}
                 </div>
