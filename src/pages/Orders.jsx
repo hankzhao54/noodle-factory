@@ -241,7 +241,10 @@ export function OrderDetail({ order, customer, products, onClose, onDone, readOn
         <div className="modal-foot">
           {['submitted', 'confirmed', 'ready'].includes(order.status) &&
             (askCancel
-              ? <button className="btn btn-danger" disabled={busy} onClick={() => setStatus('cancelled')}>{t('cancelOrderConfirm')}</button>
+              ? <>
+                  <button className="btn btn-danger" disabled={busy} onClick={() => setStatus('cancelled')}>{t('cancelOrderConfirm')}</button>
+                  <button className="btn" disabled={busy} onClick={() => setAskCancel(false)}>{t('keepOrder')}</button>
+                </>
               : <button className="btn btn-danger-quiet" disabled={busy} onClick={() => setAskCancel(true)}>{t('cancelOrder')}</button>)}
           {order.status !== 'cancelled' && <button className="btn btn-quiet" disabled={busy} title={t('sampleHint')} onClick={toggleSample}>{order.is_sample ? t('sampleUnmark') : `🎁 ${t('sampleMark')}`}</button>}
           <span className="grow" />

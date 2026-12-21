@@ -881,6 +881,7 @@ const D = {
   autoReorder: ['低于最低库存时自动下单', 'Order automatically below minimum', 'Automatikus rendelés minimum alatt'],
   autoReorderHint: ['库存降到最低值以下、且没有未到货的进货单时，自动给默认供应商下一张进货单并发消息（Slack/邮件）', 'When stock falls below the minimum and nothing is on order, a purchase order to the default supplier is created and sent (Slack / email)', 'Ha a készlet a minimum alá esik és nincs nyitott rendelés, automatikusan rendelés megy az alapértelmezett szállítónak (Slack / e-mail)'],
   reorderQty: ['自动下单数量', 'Auto order quantity', 'Automatikus rendelési mennyiség'],
+  keepOrder: ['不取消', 'Keep order', 'Mégsem'],
   printLabels: ['打印标签', 'Print labels', 'Címke nyomtatása'],
   printAfterFinish: ['完成后打印标签', 'Print labels after finishing', 'Lezárás után címkenyomtatás'],
   labelSize: ['标签尺寸', 'Label size', 'Címkeméret'],
