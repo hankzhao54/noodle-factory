@@ -27,6 +27,7 @@ declare
   v_cutoff text := coalesce((select value from noodle.settings where key = 'order_cutoff_time'), '08:00');
   v_app text := coalesce((select value from noodle.settings where key = 'app_url'), 'https://noodle.101bistro.hu');
   v_mode text := coalesce((select value from noodle.settings where key = 'slack_reminder_mode'), 'on');
+  v_webhook text;
   v_missing jsonb;
   v_ordered jsonb;
 begin
@@ -34,6 +35,8 @@ begin
      (select decrypted_secret from vault.decrypted_secrets where name = 'noodle_email_hook') then
     raise exception 'bad hook secret';
   end if;
+
+  select decrypted_secret into v_webhook from vault.decrypted_secrets where name = 'slack_webhook_reminder';
 
   -- Check which active own restaurants already have a non-cancelled order for the upcoming delivery window
   -- (between tomorrow and v_target + 2 days, so special extra dates like Wed 23 Dec also count as ordered)
@@ -61,6 +64,7 @@ begin
     'cutoff', v_cutoff,
     'app_url', v_app,
     'mode', v_mode,
+    'webhook_url', v_webhook,
     'missing', v_missing,
     'ordered', v_ordered
   );

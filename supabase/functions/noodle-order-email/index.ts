@@ -62,8 +62,9 @@ Deno.serve(async req => {
   if (input.event === 'weekly_reminder') {
     let payload
     try { payload = await rpc('weekly_order_reminder_payload', { p_secret: secret }) } catch { return json({ error: 'unauthorized' }, 401) }
-    const r = SLACK_REMINDER
-      ? await postSlack(buildWeeklyReminderSlack(payload), SLACK_REMINDER)
+    const webhookUrl = SLACK_REMINDER || payload?.webhook_url
+    const r = webhookUrl
+      ? await postSlack(buildWeeklyReminderSlack(payload), webhookUrl)
       : { status: 'failed', detail: 'SLACK_WEBHOOK_REMINDER is not set' }
     try { await rpc('log_email', { p_secret: secret, p_order: null, p_kind: 'slack_reminder', p_recipient: 'Slack (reminder)',
                                    p_status: r.status, p_detail: r.detail }) } catch { /* ignore */ }
