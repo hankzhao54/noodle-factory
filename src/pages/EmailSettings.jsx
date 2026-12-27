@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth'
 import { useT } from '../lib/i18n'
 import { Loading, ErrorBox, PageHead, Empty, useToast, errText } from '../components/ui'
 
-const KEYS = ['email_mode', 'email_test_to', 'email_factory_to', 'email_factory_lang', 'email_from', 'email_reply_to', 'email_block', 'slack_mode', 'slack_lang']
+const KEYS = ['email_mode', 'email_test_to', 'email_factory_to', 'email_factory_lang', 'email_from', 'email_reply_to', 'email_block', 'slack_mode', 'slack_lang', 'slack_reminder_mode']
 
 // Order emails: on/off/test mode, alert address, sender, and the log of what was sent.
 export default function EmailSettings() {
@@ -81,10 +81,17 @@ export default function EmailSettings() {
             <select value={v.slack_lang || 'en'} disabled={off} onChange={e => set('slack_lang', e.target.value)}>
               <option value="hu">Magyar</option><option value="en">English</option><option value="zh">中文</option>
             </select></label>
+          <label className="field span-2"><span className="field-label">{t('slReminder')}</span>
+            <select value={v.slack_reminder_mode || 'on'} disabled={off} onChange={e => set('slack_reminder_mode', e.target.value)}>
+              <option value="on">{t('slOn')}</option><option value="off">{t('emModeOff')}</option>
+            </select>
+            <span className="field-hint">{t('slReminderHint')}</span></label>
           <details className="span-2 small"><summary>{t('slSetup')}</summary>
             <ol className="muted">{['slStep1', 'slStep2', 'slStep3', 'slStep4'].map(k => <li key={k}>{t(k)}</li>)}</ol></details>
-          {!off && <div className="span-2"><button type="button" className="btn btn-quiet" disabled={dirty}
+          {!off && <div className="span-2 row-gap"><button type="button" className="btn btn-quiet" disabled={dirty}
             onClick={async () => { try { await q(db.rpc('slack_test')); toast(t('slTestSent')); setTimeout(reload, 2500) } catch (err) { toast(errText(err), 'error') } }}>{t('slTest')}</button>
+            <button type="button" className="btn btn-quiet" disabled={dirty}
+            onClick={async () => { try { await q(db.rpc('slack_reminder_test')); toast(t('slTestSent')); setTimeout(reload, 2500) } catch (err) { toast(errText(err), 'error') } }}>{t('slReminderTest')}</button>
             {dirty && <span className="muted small"> {t('slSaveFirst')}</span>}</div>}
         </div>
         {!off && <div className="modal-foot pad"><span className="grow" />

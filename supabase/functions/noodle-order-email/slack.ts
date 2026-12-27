@@ -46,6 +46,30 @@ export function slackTest(settings: any) {
   return { text: tr(l, 'test') }
 }
 
+// Weekly Sunday 18:00 reminder to order noodles (English, lists own restaurants that haven't ordered yet)
+export function buildWeeklyReminderSlack(p: any) {
+  const missing: string[] = Array.isArray(p?.missing) ? p.missing : []
+  const ordered: string[] = Array.isArray(p?.ordered) ? p.ordered : []
+  const d = p?.delivery_date ? date(p.delivery_date, 'en') : 'Thursday'
+  const cutoff = esc(p?.cutoff || '08:00')
+  const app = p?.app_url ? String(p.app_url).replace(/\/$/, '') : 'https://noodle.101bistro.hu'
+
+  const parts = [
+    `:ramen: *Weekly Noodle Order Reminder*`,
+    `Next delivery: *${d}* · Cut-off: *Monday ${cutoff}*`,
+  ]
+  if (missing.length > 0) {
+    parts.push(`\n*Not ordered yet (${missing.length}):*\n` + missing.map(n => `• ${esc(n)}`).join('\n'))
+    if (ordered.length > 0) {
+      parts.push(`*Already ordered:* ${ordered.map(esc).join(', ')}`)
+    }
+    parts.push(`Please submit your noodle order before Monday ${cutoff}: <${app}|Order now>`)
+  } else {
+    parts.push(`:white_check_mark: All own restaurants have already placed their orders for *${d}*!`)
+  }
+  return { text: parts.join('\n') }
+}
+
 export function buildSlack(p: any, event: string, detail?: string) {
   const s = p.settings || {}
   const l = asLang(s.slack_lang)

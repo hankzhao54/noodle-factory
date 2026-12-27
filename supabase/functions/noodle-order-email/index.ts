@@ -4,7 +4,7 @@
 // Secrets: RESEND_API_KEY (emails), SLACK_WEBHOOK_URL (Slack channel), set in Supabase → Edge Functions → Secrets.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 import { buildEmails } from './email.ts'
-import { buildSlack, buildPoSlack, buildProductionSlack, slackTest } from './slack.ts'
+import { buildSlack, buildPoSlack, buildProductionSlack, buildWeeklyReminderSlack, slackTest } from './slack.ts'
 
 const URL_ = Deno.env.get('SUPABASE_URL')!
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -12,6 +12,8 @@ const RESEND = Deno.env.get('RESEND_API_KEY')
 const SLACK = Deno.env.get('SLACK_WEBHOOK_URL')   // Incoming Webhook URL of the Slack channel
 // purchase orders for suppliers ordered via Slack go to their own channel (e.g. #central-kitchen-team) when set
 const SLACK_PO = Deno.env.get('SLACK_WEBHOOK_PURCHASE') || SLACK
+// weekly Sunday reminder goes to its own dedicated channel
+const SLACK_REMINDER = Deno.env.get('SLACK_WEBHOOK_REMINDER')
 
 async function postSlack(msg: { text: string }, url = SLACK) {
   if (!url) return { status: 'failed', detail: 'SLACK_WEBHOOK_URL is not set' }
@@ -53,6 +55,17 @@ Deno.serve(async req => {
     try { settings = await rpc('notify_settings', { p_secret: secret }) } catch { return json({ error: 'unauthorized' }, 401) }
     const r = await postSlack(slackTest(settings))
     try { await rpc('log_email', { p_secret: secret, p_order: null, p_kind: 'slack', p_recipient: 'Slack',
+                                   p_status: r.status, p_detail: r.detail }) } catch { /* ignore */ }
+    return json({ ok: true, slack: r.status })
+  }
+  // weekly Sunday 18:00 reminder to order noodles (dedicated Slack channel)
+  if (input.event === 'weekly_reminder') {
+    let payload
+    try { payload = await rpc('weekly_order_reminder_payload', { p_secret: secret }) } catch { return json({ error: 'unauthorized' }, 401) }
+    const r = SLACK_REMINDER
+      ? await postSlack(buildWeeklyReminderSlack(payload), SLACK_REMINDER)
+      : { status: 'failed', detail: 'SLACK_WEBHOOK_REMINDER is not set' }
+    try { await rpc('log_email', { p_secret: secret, p_order: null, p_kind: 'slack_reminder', p_recipient: 'Slack (reminder)',
                                    p_status: r.status, p_detail: r.detail }) } catch { /* ignore */ }
     return json({ ok: true, slack: r.status })
   }
