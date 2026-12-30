@@ -7,7 +7,7 @@ import { allergenName } from './LabelPrint'
 // product rows with − / + steppers. items: [{id, name_*, unit, price, min_order_qty, pack_size_g}]
 // info: product_info() map (portal) → each row gets a "Product information" section
 // pack / setPack / packInfo (optional): per product packing choice, shown once a quantity is entered
-export default function QtyPicker({ items, qty, setQty, info, producer, pack, setPack, packInfo }) {
+export default function QtyPicker({ items, qty, setQty, info, producer, pack, setPack, packInfo, portionG }) {
   // only show the photo column when at least one product has a photo
   const withPhotos = items.some(p => p.image_path)
   const t = useT()
@@ -34,9 +34,11 @@ export default function QtyPicker({ items, qty, setQty, info, producer, pack, se
                 {lineSub > 0 && <span className="qty-sub">{fmtFt(lineSub, t.lang)}</span>}
               </div>
               <span className="qty-meta">
-                {p.price != null ? <b className="qty-price">{fmtFt(p.price, t.lang)} / {p.unit}</b> : p.unit}
+                {p.price != null ? (portionG > 0 && p.unit === 'kg'
+                  ? <b className="qty-price">{fmtFt(Math.round((Number(p.price) + fee) * portionG / 10) / 100, t.lang)} / {t('portionOne')}</b>
+                  : <b className="qty-price">{fmtFt(p.price, t.lang)} / {p.unit}</b>) : p.unit}
                 {p.pack_size_g ? ` · ${p.pack_size_g} g` : ''}
-                {min > 0 ? ` · ${t('minOrderNote')} ${fmtNum(min, t.lang)}` : ''}
+                {min > 0 ? ` · ${t('minOrderNote')} ${fmtNum(min, t.lang)}${portionG ? ` kg (${Math.round(min * 1000 / portionG)} ${t('soPortions')})` : ''}` : ''}
               </span>
               {p.unit === 'kg' && (
                 <div className="qty-quick">
@@ -54,6 +56,13 @@ export default function QtyPicker({ items, qty, setQty, info, producer, pack, se
               <button type="button" aria-label="+" onClick={() => set(p.id, Math.max(v + step, min))}>+</button>
               <span className="unit">{p.unit}</span>
             </div>
+            {portionG > 0 && p.unit === 'kg' && (
+              <div className="portion-qty">
+                <NumInput min={0} step={1} aria-label={`${t.pick(p)} ${t('soPortions')}`} placeholder="0"
+                  value={v ? Math.round(v * 1000 / portionG) : null}
+                  onChange={n => set(p.id, n ? n * portionG / 1000 : 0)} />
+                <span className="unit">{t('soPortions')} × {portionG} g</span>
+              </div>)}
             {v > 0 && setPack && <PackPicker value={pack?.[p.id] || packInfo?.def || {}} fees={packInfo?.fees} internal={packInfo?.internal}
               defaultG={p.pack_size_g} onChange={x => setPack(s => ({ ...s, [p.id]: x }))} />}
             {info?.[p.id] && <ProductInfo pi={info[p.id]} producer={producer} />}

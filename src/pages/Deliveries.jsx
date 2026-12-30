@@ -317,7 +317,7 @@ function StopCard({ order: o, ctx, runs, onAssign }) {
   const c = ctx.shipTo(o)
   const delivered = o.status === 'delivered'
   const internal = c.type === 'internal'
-  const total = o.order_lines.reduce((s, l) => s + Number(delivered ? l.delivered_qty ?? l.qty : l.qty) * (Number(l.unit_price || 0) + lineFee(l)), 0)
+  const total = o.order_lines.reduce((s, l) => s + Number(delivered ? l.delivered_qty ?? l.qty : l.qty) * (Number(l.unit_price || 0) + lineFee(l)), 0) + Number(o.delivery_fee || 0)
   const fees = packFees(usePublicInfo()), bag = fees.bag
   const custRow = ctx.cust ? ctx.cust(o.customer_id) : null
 
@@ -329,6 +329,7 @@ function StopCard({ order: o, ctx, runs, onAssign }) {
         <span className={`tag tag-${c.type}`}>{t(c.type)}</span>
         {o.urgent && <span className="tag tag-urgent">🚨 {t('urgent')}</span>}
         {o.is_sample && <span className="tag tag-sample">🎁 {t('sampleTag')}</span>}
+        {o.pickup && <span className="tag">🏃 {t('pickupTag')}</span>}
         <span className="grow" />
         <Status value={o.status} prefix="o" />
       </header>

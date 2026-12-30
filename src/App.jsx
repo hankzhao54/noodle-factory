@@ -3,7 +3,7 @@ import { Routes, Route, Navigate, NavLink, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Tag, ClipboardList, Factory, Truck, Boxes, ShoppingCart, BarChart3,
   UtensilsCrossed, Wheat, Building2, Store, SlidersHorizontal, Bell, Coins, BadgePercent,
-  CalendarClock, FileSpreadsheet, Users as UsersIcon, History, Menu, LogOut, Search, Sun, Moon, Eye,
+  CalendarClock, FileSpreadsheet, Repeat, Users as UsersIcon, History, Menu, LogOut, Search, Sun, Moon, Eye,
 } from 'lucide-react'
 import { configured, db, q, todayISO } from './lib/supabase'
 import { useData } from './lib/useData'
@@ -20,6 +20,7 @@ import RequestAccess from './pages/RequestAccess'
 // and only downloaded when the matching page is first opened.
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Materials = lazy(() => import('./pages/Materials'))
+const StandingOrders = lazy(() => import('./pages/StandingOrders'))
 const Suppliers = lazy(() => import('./pages/Suppliers'))
 const Products = lazy(() => import('./pages/Products'))
 const Purchasing = lazy(() => import('./pages/Purchasing'))
@@ -192,6 +193,7 @@ function StaffShell() {
     ['/materials', 'nav_materials', Wheat],
     ['/suppliers', 'nav_suppliers', Building2],
     ['/customers', 'nav_customers', Store],
+    ['/standing-orders', 'nav_standingOrders', Repeat],
     ['/label-settings', 'nav_labelSettings', SlidersHorizontal],
     ['/email-settings', 'nav_emailSettings', Bell],
     ...(costViewer ? [['/costs', 'nav_costs', Coins]] : []),
@@ -322,6 +324,7 @@ function StaffShell() {
           <Route path="/materials" element={<Materials />} />
           <Route path="/suppliers" element={<Suppliers />} />
           <Route path="/customers" element={<Customers />} />
+          <Route path="/standing-orders" element={<StandingOrders />} />
           <Route path="/trace/:lot" element={<Trace />} />
           <Route path="/label-settings" element={<LabelSettings />} />
           <Route path="/email-settings" element={<EmailSettings />} />

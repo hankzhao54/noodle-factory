@@ -18,10 +18,11 @@ export function dateProblem(rules, iso) {
   if (parseDates(rules.extra_dates).includes(iso) && (!today || iso >= today)) return ''
   if (iso < rules.earliest) return 'too_late'
   const dow = isoDow(iso)
+  // the customer's own delivery days replace the factory-wide weekdays
+  const mine = Array.isArray(rules.my_weekdays) ? rules.my_weekdays.map(Number) : []
+  if (mine.length) return mine.includes(dow) ? '' : 'not_your_day'
   const factory = parseDays(rules.weekdays)
   if (factory.length && !factory.includes(dow)) return 'no_delivery_day'
-  const mine = Array.isArray(rules.my_weekdays) ? rules.my_weekdays.map(Number) : []
-  if (mine.length && !mine.includes(dow)) return 'not_your_day'
   return ''
 }
 
@@ -57,8 +58,9 @@ export function minOrderDate(rules) {
 export function deliveryDays(rules) {
   const factory = parseDays(rules?.weekdays)
   const mine = Array.isArray(rules?.my_weekdays) ? rules.my_weekdays.map(Number) : []
-  const all = factory.length ? factory : [1, 2, 3, 4, 5, 6, 7]
-  return mine.length ? all.filter(d => mine.includes(d)) : all
+  // the customer's own days replace the factory-wide weekdays
+  if (mine.length) return [...mine].sort()
+  return factory.length ? factory : [1, 2, 3, 4, 5, 6, 7]
 }
 
 // weekday names for 1..7 in the UI language

@@ -55,7 +55,7 @@ export default function MonthlyReport() {
   const k = r && (() => {
     const soldQty = r.sales_by_product.reduce((s, x) => s + num(x.qty), 0)
     const extQty = r.sales_by_product.reduce((s, x) => s + num(x.external_qty), 0)
-    const sales = r.sales_by_product.reduce((s, x) => s + num(x.value), 0)
+    const sales = r.sales_by_product.reduce((s, x) => s + num(x.value), 0) + (r.delivery_fees || []).reduce((s, x) => s + num(x.value), 0)
     const made = r.production.reduce((s, x) => s + num(x.actual), 0)
     const theo = r.production.reduce((s, x) => s + num(x.theoretical), 0)
     const matCost = r.materials.reduce((s, x) => s + num(x.used) * num(x.cost), 0)
@@ -96,13 +96,13 @@ export default function MonthlyReport() {
       [t('rpMade') + ' (kg)', k.made], [t('rpLoss') + ' %', k.loss != null ? Math.round(k.loss * 10) / 10 : ''],
       [t('rpMatCost') + ' (Ft)', Math.round(k.matCost)], [t('rpBoughtValue') + ' (Ft)', Math.round(k.bought)], [t('rpStockValue') + ' (Ft)', Math.round(k.stockValue)],
     ], [null, '#,##0.##'])
-    const m = storeMatrix(r.sales_by_store_product)
+    const m = storeMatrix(r.sales_by_store_product, r.delivery_fees)
     if (m.stores.length) sheet(t('rpByStoreProduct'), [t('customer'), ...m.prods.map(p => p.name + ' (kg)'), t('total') + ' (kg)', t('rpNetValue')],
       m.stores.map(s => [s.name, ...m.prods.map(p => s.q[p.id] || null), s.total, s.value || null]),
       [null, ...m.prods.map(() => kgF), kgF, ftF],
       [t('total'), ...m.prods.map(p => m.totals[p.id]), m.stores.reduce((a, s) => a + s.total, 0), m.stores.reduce((a, s) => a + s.value, 0)])
     sheet(t('rpSalesByCustomer'), [t('customer'), t('rpOrders'), t('qty') + ' (kg)', t('rpNetValue')],
-      r.sales_by_customer.map(x => [x.name, x.orders, num(x.qty), num(x.value) || null]), [null, null, kgF, ftF])
+      withFees(r.sales_by_customer, r.delivery_fees).map(x => [x.name, x.orders, num(x.qty), num(x.value) || null]), [null, null, kgF, ftF])
     sheet(t('rpSalesByProduct'), [t('name'), t('rpInternal') + ' (kg)', t('rpExternal') + ' (kg)', t('qty') + ' (kg)', t('rpNetValue')],
       r.sales_by_product.map(x => [x.name, num(x.internal_qty) || null, num(x.external_qty) || null, num(x.qty), num(x.value) || null]), [null, kgF, kgF, kgF, ftF])
     sheet(t('nav_production'), [t('name'), t('batches'), t('rpActual') + ' (kg)', t('rpRecipe') + ' (kg)', t('rpLoss') + ' %'],
@@ -161,11 +161,11 @@ export default function MonthlyReport() {
         <Section title={t('rpSalesByProduct')} head={[t('name'), t('rpInternal'), t('rpExternal'), t('qty'), t('rpNetValue')]}
           rows={r.sales_by_product.map(x => [x.name, kg(x.internal_qty, t), kg(x.external_qty, t), <b>{kg(x.qty, t)}</b>, fmtFt(num(x.value))])} />
         <Section title={t('rpSalesByCustomer')} head={[t('customer'), t('rpOrders'), t('qty'), t('rpNetValue')]}
-          rows={r.sales_by_customer.map(x => [<>{x.name}{x.type === 'internal' && <span className="tag tag-internal">{t('internal')}</span>}</>, x.orders, kg(x.qty, t), fmtFt(num(x.value))])} />
+          rows={withFees(r.sales_by_customer, r.delivery_fees).map(x => [<>{x.name}{x.type === 'internal' && <span className="tag tag-internal">{t('internal')}</span>}</>, x.orders, kg(x.qty, t), fmtFt(num(x.value))])} />
         {r.samples?.length > 0 && <Section title={`🎁 ${t('rpSamples')}`} head={[t('customer'), t('name'), t('qty'), t('rpOrders')]}
           rows={r.samples.map(x => [x.customer, x.product, kg(x.qty, t), x.orders])} />}
         {(() => {
-          const m = storeMatrix(r.sales_by_store_product)
+          const m = storeMatrix(r.sales_by_store_product, r.delivery_fees)
           if (!m.stores.length) return null
           return <Section title={t('rpByStoreProduct')} head={[t('customer'), ...m.prods.map(p => p.name), t('total'), t('rpNetValue'), '']}
             rows={[...m.stores.map(s => [<>{s.name}{s.type === 'internal' && <span className="tag tag-internal">{t('internal')}</span>}</>,
@@ -213,7 +213,11 @@ export default function MonthlyReport() {
 }
 
 // store × product matrix from the flat rows; product columns come from the data (new products appear by themselves)
-function storeMatrix(rows) {
+// delivery fees (extra deliveries) added to each customer's value
+function withFees(rows, fees) {
+  return (rows || []).map(x => ({ ...x, value: num(x.value) + (fees || []).filter(f => f.customer === x.name).reduce((s, f) => s + num(f.value), 0) }))
+}
+function storeMatrix(rows, fees) {
   const prods = [], seen = {}
   for (const x of [...(rows || [])].sort((a, b) => num(a.sort) - num(b.sort))) if (!seen[x.product_id]) { seen[x.product_id] = 1; prods.push({ id: x.product_id, name: x.product, unit: x.unit }) }
   const stores = []
@@ -223,6 +227,10 @@ function storeMatrix(rows) {
     if (!byKey[key]) { byKey[key] = { name: x.store ? `${x.customer} · ${x.store}` : x.customer, type: x.type, customer: x.customer, store: x.store,
       customer_id: x.customer_id, location_id: x.location_id, q: {}, total: 0, value: 0 }; stores.push(byKey[key]) }
     const r = byKey[key]; r.q[x.product_id] = (r.q[x.product_id] || 0) + num(x.qty); r.total += num(x.qty); r.value += num(x.value)
+  }
+  for (const f of fees || []) {
+    const r = byKey[f.customer + '|' + (f.store || '')]
+    if (r) { r.value += num(f.value); r.fee = (r.fee || 0) + num(f.value) }
   }
   const totals = Object.fromEntries(prods.map(p => [p.id, stores.reduce((s, r) => s + (r.q[p.id] || 0), 0)]))
   return { prods, stores, totals }
@@ -264,7 +272,7 @@ function InvoiceDialog({ store, month, from, to, onClose, history = [], official
       q(db.from('customers').select('id,name,address,vat_no,email,phone').eq('id', store.customer_id).single()),
       store.location_id ? q(db.from('customer_locations').select('id,name,address').eq('id', store.location_id).single()) : null,
       (() => {
-        let qq = db.from('orders').select('id,no,delivery_date,order_lines(qty,delivered_qty,unit_price,pack_vacuum,portion_g,vacuum_fee,portion_fee,product:products(name_hu,unit,sort))').eq('is_sample', false)
+        let qq = db.from('orders').select('id,no,delivery_date,delivery_fee,order_lines(qty,delivered_qty,unit_price,pack_vacuum,portion_g,vacuum_fee,portion_fee,product:products(name_hu,unit,sort))').eq('is_sample', false)
           .eq('customer_id', store.customer_id).eq('status', 'delivered').gte('delivery_date', from).lte('delivery_date', to).order('delivery_date')
         qq = store.location_id ? qq.eq('location_id', store.location_id) : qq.is('location_id', null)
         return q(qq)
@@ -298,6 +306,13 @@ function InvoiceDialog({ store, month, from, to, onClose, history = [], official
       groups[k] = groups[k] || { product: name, unit: 'kg', sort: 1e6 + (kind === 'p' ? 1 : 0), unit_price: fee, qty: 0 }
       groups[k].qty += qty
     }
+  }
+  // extra delivery fees: one line per fee amount (number of deliveries × fee)
+  for (const o of orders) {
+    const fee = Number(o.delivery_fee || 0); if (!(fee > 0)) continue
+    const k = 'deliv|' + fee
+    groups[k] = groups[k] || { product: 'Kiszállítási díj', unit: 'alkalom', sort: 2e6, unit_price: fee, qty: 0 }
+    groups[k].qty += 1
   }
   const lines = Object.values(groups).sort((a, b) => a.sort - b.sort || a.unit_price - b.unit_price)
   const net = lines.reduce((a, l) => a + l.qty * l.unit_price, 0)

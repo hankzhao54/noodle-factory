@@ -26,7 +26,7 @@ export default function Portal() {
     const [me, catalog, orders, rules, pinfo, editInfo, requests] = await Promise.all([
       q(db.from('customers').select('*').maybeSingle()),
       q(db.from('my_catalog').select('*').order('sort')),
-      q(db.from('orders').select('id, no, status, delivery_date, notes, created_at, delivered_at, received_by, urgent, store:customer_locations(name), order_lines(id, product_id, qty, pack_vacuum, portion_g' + (isRestaurant ? '' : ', unit_price, vacuum_fee, portion_fee') + ')').order('created_at', { ascending: false }).limit(50)),
+      q(db.from('orders').select('id, no, status, delivery_date, notes, created_at, delivered_at, received_by, urgent, pickup, delivery_fee, store:customer_locations(name), order_lines(id, product_id, qty, pack_vacuum, portion_g' + (isRestaurant ? '' : ', unit_price, vacuum_fee, portion_fee') + ')').order('created_at', { ascending: false }).limit(50)),
       q(db.rpc('order_rules')).catch(() => null),
       q(db.rpc('product_info')).catch(() => null),
       q(db.rpc('my_order_edit_info')).catch(() => ({})),
@@ -190,10 +190,15 @@ function OrderSheet({ blocked, info, pinfo, internal, catalog, me, rules: baseRu
   }
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
+  // pickup days: the customer collects; delivery on such a day costs the extra delivery fee
+  const [wantDelivery, setWantDelivery] = useState(false)
+  const dowOf = iso => { const d = new Date(iso + 'T12:00:00Z').getUTCDay(); return d === 0 ? 7 : d }
+  const pickupDay = !urgent && !!rules?.pickup_weekdays?.map(Number).includes(dowOf(date))
+  const deliveryFee = pickupDay && wantDelivery ? Number(rules?.extra_delivery_fee || 0) : 0
   const fees = packFees(info)
   const packDef = { vacuum: !!me.pack_vacuum, portion_g: me.portion_g ?? null }
   const packOf = id => pack[id] || packDef
-  const total = cartTotal(catalog, qty, pack, packDef, internal ? null : fees)
+  const total = cartTotal(catalog, qty, pack, packDef, internal ? null : fees) + (Object.keys(qty).length ? deliveryFee : 0)
   const count = Object.keys(qty).length
   const totalKg = Math.round(Object.entries(qty).reduce((s, [, v]) => s + Number(v || 0), 0) * 10) / 10
   const packBad = Object.keys(qty).some(id => !packOk(packOf(id)))
@@ -203,6 +208,7 @@ function OrderSheet({ blocked, info, pinfo, internal, catalog, me, rules: baseRu
     try {
       await q(db.rpc('place_order', {
         p_delivery_date: date, p_notes: notes || null, p_location_id: storeId || null, p_urgent: urgent,
+        p_pickup: pickupDay ? !wantDelivery : null,
         p_lines: Object.entries(qty).map(([product_id, q]) => ({ product_id, qty: q, pack_vacuum: !!packOf(product_id).vacuum, portion_g: packOf(product_id).portion_g || null })),
       }))
       toast(t(urgent ? 'urgentPlaced' : internal ? 'orderPlacedInternal' : 'orderPlaced')); setNotes(''); setUrgent(false); onPlaced()
@@ -259,10 +265,18 @@ function OrderSheet({ blocked, info, pinfo, internal, catalog, me, rules: baseRu
         {urgent && <p className="urgent-note small">{t('urgentNote')}</p>}
         {holiday && !problem && <p className="note-box small" style={{ marginTop: 4 }}>{t('holidayNotice', { name: holiday.name })}</p>}
         {problem && <p className="error-box small">{t('dp_' + problem)}{rules?.urgent && !urgent && ['no_delivery_day', 'not_your_day'].includes(problem) ? ' ' + t('urgentHint') : ''}</p>}
-        {rules && <p className="muted small">{t('rulesNote', { cutoff: rules.cutoff || '–', days })}</p>}
+        {pickupDay && (
+          <div className="date-chips" role="radiogroup" aria-label={t('pickupLabel')}>
+            <button type="button" role="radio" aria-checked={!wantDelivery} className={!wantDelivery ? 'chip on' : 'chip'} onClick={() => setWantDelivery(false)}>🏃 {t('pickupTag')}</button>
+            <button type="button" role="radio" aria-checked={wantDelivery} className={wantDelivery ? 'chip on' : 'chip'} onClick={() => setWantDelivery(true)}>
+              🚚 {t('deliveryWanted')}{Number(rules?.extra_delivery_fee) > 0 ? ` (+${fmtFt(rules.extra_delivery_fee, t.lang)})` : ''}</button>
+          </div>)}
+        {rules && <p className="muted small">{rules.lead_hours
+          ? t('rulesNoteHours', { h: rules.lead_hours, cutoff: rules.cutoff || '–', days })
+          : t('rulesNote', { cutoff: rules.cutoff || '–', days })}</p>}
         {(store ? store.address : me.address) && <p className="muted small">{store ? `${store.name} · ${store.address}` : me.address}</p>}
       </div>
-      {catalog.length === 0 ? <Empty /> : <QtyPicker items={catalog} qty={qty} setQty={setQty} info={pinfo}
+      {catalog.length === 0 ? <Empty /> : <QtyPicker items={catalog} qty={qty} setQty={setQty} info={pinfo} portionG={internal ? null : me.portion_g}
         pack={pack} setPack={setPack} packInfo={{ def: packDef, fees, internal }}
         producer={info ? [info.company_name, info.company_address].filter(Boolean).join(', ') : null} />}
       <label className="field"><span className="field-label">{t('notes')}</span>
@@ -315,7 +329,7 @@ function History({ internal, fees, orders, catalog, editInfo, requests = [], rel
   return (
     <ul className="history">
       {orders.map(o => {
-        const total = o.order_lines.reduce((s, l) => s + l.qty * ((l.unit_price || 0) + lineFee(l, fees)), 0)
+        const total = o.order_lines.reduce((s, l) => s + l.qty * ((l.unit_price || 0) + lineFee(l, fees)), 0) + Number(o.delivery_fee || 0)
         const open = openId === o.id
         const info = editInfo?.[o.id]                       // present = this account may still change it
         const locked = new Set(info?.locked || [])
@@ -330,7 +344,7 @@ function History({ internal, fees, orders, catalog, editInfo, requests = [], rel
           <li key={o.id} className={open ? 'open' : ''}>
             <button className="history-row" aria-expanded={open} onClick={() => { setOpenId(open ? null : o.id); setEditing(null); setDraft({}) }}>
               <span className="mono-num">#{o.no}</span>
-              <span>{o.urgent && <span className="tag tag-urgent">🚨 {t('urgent')}</span>} {fmtDate(o.delivery_date, t.lang)}{o.store ? <span className="muted"> · {o.store.name}</span> : ''}</span>
+              <span>{o.urgent && <span className="tag tag-urgent">🚨 {t('urgent')}</span>} {fmtDate(o.delivery_date, t.lang)}{o.pickup ? <span className="muted"> · 🏃 {t('pickupTag')}</span> : ''}{Number(o.delivery_fee) > 0 ? <span className="muted"> · 🚚</span> : ''}{o.store ? <span className="muted"> · {o.store.name}</span> : ''}</span>
               <Status value={o.status} prefix="o" />
               <span className="num">{internal ? t('itemsN', { n: o.order_lines.length }) : `${fmtFt(total, t.lang)} ${t('netPrice')}`}</span>
             </button>

@@ -3,7 +3,7 @@ import OrderNote from '../components/OrderNote'
 import { db, q, todayISO } from '../lib/supabase'
 import { useData } from '../lib/useData'
 import { useT, fmtFt, fmtNum, fmtDate } from '../lib/i18n'
-import { Modal, Field, Empty, Loading, ErrorBox, PageHead, Status, Tabs, NumInput, useToast, errText } from '../components/ui'
+import { Modal, Field, Empty, Loading, ErrorBox, PageHead, Status, Tabs, NumInput, BlurNum, useToast, errText } from '../components/ui'
 import QtyPicker, { cartTotal, PackPicker, packOk } from '../components/QtyPicker'
 import { packFees, packText, lineFee, hasPacking } from '../lib/packing'
 import { usePublicInfo } from '../lib/publicInfo'
@@ -37,7 +37,7 @@ export default function Orders() {
   if (!data) return <div className="page"><ErrorBox error={error} /></div>
   const cust = id => data.customers.find(c => c.id === id) || {}
   const shown = data.orders.filter(o => tab === 'all' || (tab === 'open' ? ['submitted', 'confirmed', 'ready'].includes(o.status) : o.status === tab))
-  const total = o => o.order_lines.reduce((s, l) => s + l.qty * (Number(l.unit_price) + lineFee(l)), 0)
+  const total = o => o.order_lines.reduce((s, l) => s + l.qty * (Number(l.unit_price) + lineFee(l)), 0) + Number(o.delivery_fee || 0)
   const newCount = data.orders.filter(o => o.status === 'submitted').length
 
   return (
@@ -65,6 +65,7 @@ export default function Orders() {
               <td className="c-cust"><b>{cust(o.customer_id).name}</b> {cust(o.customer_id).type === 'internal' && <span className="tag tag-internal">{t('internal')}</span>}
                 {o.urgent && <span className="tag tag-urgent">🚨 {t('urgent')}</span>}
                 {o.is_sample && <span className="tag tag-sample">🎁 {t('sampleTag')}</span>}
+                {o.pickup && <span className="tag">🏃 {t('pickupTag')}</span>}
                 {data.requests.some(r => r.order_id === o.id) && <span className="tag tag-low">✋ {t('changeRequestTag')}</span>}
                 {o.store && <div className="muted small">{o.store.name}</div>}</td>
               <td className="muted small c-by">{data.names[o.created_by] || '–'}</td>
@@ -101,7 +102,7 @@ export function OrderDetail({ order, customer, products, onClose, onDone, readOn
   const [busy, setBusy] = useState(false)
   const changeable = !readOnly && ['submitted', 'confirmed', 'ready'].includes(order.status)
   const qtyOf = l => (l.id in edit ? edit[l.id] : Number(l.qty))
-  const total = order.order_lines.reduce((s, l) => s + (mode === 'edit' ? qtyOf(l) || 0 : l.qty) * (Number(l.unit_price) + lineFee(l)), 0)
+  const total = order.order_lines.reduce((s, l) => s + (mode === 'edit' ? qtyOf(l) || 0 : l.qty) * (Number(l.unit_price) + lineFee(l)), 0) + Number(order.delivery_fee || 0)
   async function savePacking() {
     setBusy(true)
     try {
@@ -168,6 +169,8 @@ export function OrderDetail({ order, customer, products, onClose, onDone, readOn
         <Status value={order.status} prefix="o" />
         {order.urgent && <span className="tag tag-urgent">🚨 {t('urgent')}</span>}
         {order.is_sample && <span className="tag tag-sample">🎁 {t('sampleTag')}</span>}
+        {order.pickup && <span className="tag">🏃 {t('pickupTag')}</span>}
+        {order.standing_id && <span className="tag">🔁 {t('standingTag')}</span>}
         <span>{t('deliveryDate')}: <b>{fmtDate(order.delivery_date, t.lang)}</b></span>
         {holidayName && <span className="tag tag-wholesale">✦ {t('holidayWarn', { name: holidayName })}</span>}
         {orderedBy && <span className="muted">{t('orderedBy')}: {orderedBy}</span>}
@@ -206,8 +209,20 @@ export function OrderDetail({ order, customer, products, onClose, onDone, readOn
               : <button type="button" className="btn-link small danger" onClick={() => setEdit(e => ({ ...e, [l.id]: 0 }))}>{t('cancelLine')}</button>}</td>}
           </tr>)
         })}</tbody>
-        <tfoot><tr><td colSpan={3}>{t('total')}</td><td className="num"><b>{fmtFt(total, t.lang)}</b></td></tr></tfoot>
+        <tfoot>
+          {Number(order.delivery_fee) > 0 && <tr><td colSpan={3}>🚚 {t('deliveryFee')}</td><td className="num">{fmtFt(order.delivery_fee, t.lang)}</td></tr>}
+          <tr><td colSpan={3}>{t('total')}</td><td className="num"><b>{fmtFt(total, t.lang)}</b></td></tr>
+        </tfoot>
       </table>
+      {changeable && mode === 'view' && (
+        <div className="row-gap small" style={{ marginTop: 8 }}>
+          <label className="check"><input type="checkbox" checked={!!order.pickup} disabled={busy}
+            onChange={async e => { try { await q(db.from('orders').update({ pickup: e.target.checked }).eq('id', order.id)); onDone() } catch (er) { toast(errText(er), 'error') } }} />
+            🏃 {t('pickupLabel')}</label>
+          <label className="row-gap nowrap">🚚 {t('deliveryFee')}
+            <BlurNum className="input-sm" value={Number(order.delivery_fee || 0)} style={{ width: 90 }}
+              onCommit={async v => { try { await q(db.from('orders').update({ delivery_fee: v || 0 }).eq('id', order.id)); onDone() } catch (er) { toast(errText(er), 'error') } }} /> Ft</label>
+        </div>)}
       {order.notes && <p className="note-box"><OrderNote order={order} className="" readOnly={readOnly} onSaved={onDone} /></p>}
       {mode === 'edit' && (
         <div className="modal-foot">
