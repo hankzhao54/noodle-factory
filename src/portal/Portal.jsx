@@ -198,7 +198,7 @@ function OrderSheet({ blocked, info, pinfo, internal, catalog, me, rules: baseRu
   const fees = packFees(info)
   const packDef = { vacuum: !!me.pack_vacuum, portion_g: me.portion_g ?? null }
   const packOf = id => pack[id] || packDef
-  const total = cartTotal(catalog, qty, pack, packDef, internal ? null : fees) + (Object.keys(qty).length ? deliveryFee : 0)
+  const total = cartTotal(catalog, qty, pack, packDef, internal || me.pack_fee_included ? null : fees) + (Object.keys(qty).length ? deliveryFee : 0)
   const count = Object.keys(qty).length
   const totalKg = Math.round(Object.entries(qty).reduce((s, [, v]) => s + Number(v || 0), 0) * 10) / 10
   const packBad = Object.keys(qty).some(id => !packOk(packOf(id)))
@@ -277,7 +277,7 @@ function OrderSheet({ blocked, info, pinfo, internal, catalog, me, rules: baseRu
         {(store ? store.address : me.address) && <p className="muted small">{store ? `${store.name} · ${store.address}` : me.address}</p>}
       </div>
       {catalog.length === 0 ? <Empty /> : <QtyPicker items={catalog} qty={qty} setQty={setQty} info={pinfo} portionG={internal ? null : me.portion_g}
-        pack={pack} setPack={setPack} packInfo={{ def: packDef, fees, internal }}
+        pack={pack} setPack={me.pack_fee_included ? null : setPack} packInfo={{ def: packDef, fees, internal: internal || !!me.pack_fee_included }}
         producer={info ? [info.company_name, info.company_address].filter(Boolean).join(', ') : null} />}
       <label className="field"><span className="field-label">{t('notes')}</span>
         <textarea rows={2} value={notes} onChange={e => setNotes(e.target.value)} /></label>

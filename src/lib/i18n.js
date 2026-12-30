@@ -914,6 +914,8 @@ const D = {
   deliveryWanted: ['要送货', 'Deliver it', 'Kiszállítást kérek'],
   rulesNoteHours: ['送货日 {cutoff} 前至少 {h} 小时下单 · 送货日：{days}', 'Order at least {h} hours before {cutoff} on the delivery day · delivery days: {days}', 'Rendelés legalább {h} órával a szállítási nap {cutoff} előtt · szállítási napok: {days}'],
   portionOne: ['份', 'portion', 'adag'],
+  packFeeIncluded: ['包装/分份费已含在价格里', 'Packing included in the price', 'Csomagolás az árban'],
+  packFeeIncludedHint: ['勾上后不加真空/分份费，客户下单时也不显示包装选项', 'No vacuum / portion fees, and the customer does not see the packing choice', 'Nincs vákuum / adagolási díj, és az ügyfél nem látja a csomagolás választót'],
   printLabels: ['打印标签', 'Print labels', 'Címke nyomtatása'],
   printAfterFinish: ['完成后打印标签', 'Print labels after finishing', 'Lezárás után címkenyomtatás'],
   labelSize: ['标签尺寸', 'Label size', 'Címkeméret'],
