@@ -20,8 +20,13 @@ export default function QtyPicker({ items, qty, setQty, info, producer, pack, se
     <ul className="qty-list">
       {items.map(p => {
         const v = qty[p.id] || 0
-        const step = p.unit === 'kg' ? 1 : 1
         const min = Number(p.min_order_qty) || 0
+        // customers who buy by the portion: the stepper counts portions, kg is shown below
+        const per = portionG > 0 && p.unit === 'kg'
+        const toD = kg => per ? Math.round(kg * 1000 / portionG) : kg
+        const fromD = n => per ? n * portionG / 1000 : n
+        const dv = toD(v), dmin = toD(min), step = per ? 25 : 1
+        const setD = n => set(p.id, fromD(n))
         const k = pack?.[p.id] || packInfo?.def || {}
         const fee = packInfo?.fees && !packInfo?.internal ? (k.vacuum ? packInfo.fees.vacuum : 0) + (k.portion_g ? packInfo.fees.portion : 0) : 0
         const lineSub = v > 0 && p.price != null ? v * (Number(p.price) + fee) : 0
@@ -38,31 +43,25 @@ export default function QtyPicker({ items, qty, setQty, info, producer, pack, se
                   ? <b className="qty-price">{fmtFt(Math.round((Number(p.price) + fee) * portionG / 10) / 100, t.lang)} / {t('portionOne')}</b>
                   : <b className="qty-price">{fmtFt(p.price, t.lang)} / {p.unit}</b>) : p.unit}
                 {p.pack_size_g ? ` · ${p.pack_size_g} g` : ''}
-                {min > 0 ? ` · ${t('minOrderNote')} ${fmtNum(min, t.lang)}${portionG ? ` kg (${Math.round(min * 1000 / portionG)} ${t('soPortions')})` : ''}` : ''}
+                {min > 0 ? ` · ${t('minOrderNote')} ${per ? `${dmin} ${t('soPortions')}` : fmtNum(min, t.lang)}` : ''}
+                {per && v > 0 ? ` · = ${fmtNum(v, t.lang)} kg` : ''}
               </span>
               {p.unit === 'kg' && (
                 <div className="qty-quick">
-                  {[5, 10, 20].map(q => (
-                    <button key={q} type="button" className="qty-pill" onClick={() => set(p.id, Math.max(v + q, min))}>+{q}</button>
+                  {(per ? [25, 50, 100] : [5, 10, 20]).map(q => (
+                    <button key={q} type="button" className="qty-pill" onClick={() => setD(Math.max(dv + q, dmin))}>+{q}</button>
                   ))}
                   {v > 0 && <button type="button" className="qty-pill is-clear" onClick={() => set(p.id, 0)}>0</button>}
                 </div>
               )}
             </div>
             <div className="stepper">
-              <button type="button" aria-label="−" disabled={!v} onClick={() => set(p.id, v - step < min ? 0 : v - step)}>−</button>
-              <NumInput min={0} aria-label={`${t.pick(p)} ${t('qty')}`}
-                value={v || null} placeholder="0" onChange={n => set(p.id, n || 0)} />
-              <button type="button" aria-label="+" onClick={() => set(p.id, Math.max(v + step, min))}>+</button>
-              <span className="unit">{p.unit}</span>
+              <button type="button" aria-label="−" disabled={!v} onClick={() => setD(dv - step < dmin ? 0 : dv - step)}>−</button>
+              <NumInput min={0} aria-label={`${t.pick(p)} ${per ? t('soPortions') : t('qty')}`}
+                value={dv || null} placeholder="0" onChange={n => setD(n || 0)} />
+              <button type="button" aria-label="+" onClick={() => setD(Math.max(dv + step, dmin))}>+</button>
+              <span className={per ? 'unit unit-wide' : 'unit'}>{per ? t('soPortions') : p.unit}</span>
             </div>
-            {portionG > 0 && p.unit === 'kg' && (
-              <div className="portion-qty">
-                <NumInput min={0} step={1} aria-label={`${t.pick(p)} ${t('soPortions')}`} placeholder="0"
-                  value={v ? Math.round(v * 1000 / portionG) : null}
-                  onChange={n => set(p.id, n ? n * portionG / 1000 : 0)} />
-                <span className="unit">{t('soPortions')} × {portionG} g</span>
-              </div>)}
             {v > 0 && setPack && <PackPicker value={pack?.[p.id] || packInfo?.def || {}} fees={packInfo?.fees} internal={packInfo?.internal}
               defaultG={p.pack_size_g} onChange={x => setPack(s => ({ ...s, [p.id]: x }))} />}
             {info?.[p.id] && <ProductInfo pi={info[p.id]} producer={producer} />}
