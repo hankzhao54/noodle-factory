@@ -169,7 +169,8 @@ function OrderSheet({ blocked, info, pinfo, internal, catalog, me, rules: baseRu
   const rules = baseRules && store?.weekdays?.length ? { ...baseRules, my_weekdays: store.weekdays } : baseRules
   // urgent order: any day from today, closed days included — the factory confirms it
   const [urgent, setUrgent] = useState(false)
-  const urgentRules = rules && { ...rules, earliest: todayISO(), weekdays: '', my_weekdays: [], closed_dates: '' }
+  // customers with their own lead time (e.g. 48 h) keep it for urgent / extra-day orders too
+  const urgentRules = rules && { ...rules, earliest: rules.lead_hours ? rules.earliest : todayISO(), weekdays: '', my_weekdays: [], closed_dates: '' }
   const options = nextDates(urgent ? urgentRules : rules, 6)
   const [date, setDate] = useState(() => nextDates(rules, 1)[0] || todayISO(1))
   function pickStore(id) {
@@ -180,7 +181,7 @@ function OrderSheet({ blocked, info, pinfo, internal, catalog, me, rules: baseRu
   }
   const needStore = stores.length > 0 && !store
   const rawProblem = dateProblem(rules, date)
-  const problem = urgent ? (date < todayISO() ? 'too_late' : dateProblem(urgentRules, date)) : rawProblem
+  const problem = urgent ? (date < urgentRules.earliest ? 'too_late' : dateProblem(urgentRules, date)) : rawProblem
   const holiday = holidayOf(rules, date)
   function toggleUrgent() {
     const on = !urgent
@@ -193,8 +194,11 @@ function OrderSheet({ blocked, info, pinfo, internal, catalog, me, rules: baseRu
   // pickup days: the customer collects; delivery on such a day costs the extra delivery fee
   const [wantDelivery, setWantDelivery] = useState(false)
   const dowOf = iso => { const d = new Date(iso + 'T12:00:00Z').getUTCDay(); return d === 0 ? 7 : d }
-  const pickupDay = !urgent && !!rules?.pickup_weekdays?.map(Number).includes(dowOf(date))
-  const deliveryFee = pickupDay && wantDelivery ? Number(rules?.extra_delivery_fee || 0) : 0
+  const pickupDays = (rules?.pickup_weekdays || []).map(Number)
+  const pickupDay = pickupDays.includes(dowOf(date))
+  // free delivery only on the customer's own delivery days that are not pickup days; other days cost the extra fee
+  const freeDays = (rules?.my_weekdays || []).map(Number).filter(d => !pickupDays.includes(d))
+  const deliveryFee = (pickupDay && !wantDelivery) || freeDays.includes(dowOf(date)) || !freeDays.length ? 0 : Number(rules?.extra_delivery_fee || 0)
   const fees = packFees(info)
   const packDef = { vacuum: !!me.pack_vacuum, portion_g: me.portion_g ?? null }
   const packOf = id => pack[id] || packDef
@@ -271,6 +275,7 @@ function OrderSheet({ blocked, info, pinfo, internal, catalog, me, rules: baseRu
             <button type="button" role="radio" aria-checked={wantDelivery} className={wantDelivery ? 'chip on' : 'chip'} onClick={() => setWantDelivery(true)}>
               🚚 {t('deliveryWanted')}{Number(rules?.extra_delivery_fee) > 0 ? ` (+${fmtFt(rules.extra_delivery_fee, t.lang)})` : ''}</button>
           </div>)}
+        {!pickupDay && deliveryFee > 0 && <p className="note-box small">🚚 {t('extraDeliveryNote', { fee: fmtFt(deliveryFee, t.lang) })}</p>}
         {rules && <p className="muted small">{rules.lead_hours
           ? t('rulesNoteHours', { h: rules.lead_hours, cutoff: rules.cutoff || '–', days })
           : t('rulesNote', { cutoff: rules.cutoff || '–', days })}</p>}
