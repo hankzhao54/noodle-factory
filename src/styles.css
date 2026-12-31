@@ -766,7 +766,9 @@ textarea { resize: vertical; }
      min-width (iOS date inputs are wide by default), and the page never scrolls sideways — wide tables
      scroll inside their own box instead */
   .shell { grid-template-columns: minmax(0, 1fr); }
-  html, body { overflow-x: hidden; }
+  html, body { overflow-x: hidden; overflow-x: clip; }   /* clip: no sideways scroll without making body a scroll box */
+  /* iPhone zooms the page in when a field under 16 px gets focus (and stays zoomed, the tab bar then floats mid-screen) */
+  input, select, textarea, .run-select, .pack-pick select, .input-sm { font-size: 16px !important; }
   .main, .page, .panel, .table-wrap { min-width: 0; max-width: 100%; }
   input, select, textarea { max-width: 100%; min-width: 0; }
   input[type=date], input[type=time], input[type=datetime-local] { -webkit-appearance: none; appearance: none; min-width: 0; min-height: 40px; }
